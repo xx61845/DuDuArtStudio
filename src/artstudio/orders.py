@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from .project import LIBRARY, check, identifier, local, read, sha
 from . import __version__, knowledge
-from .workspace import HOME, settings, require_version
+from .workspace import HOME, settings, require_version, readable
 
 ROUTES = {
     "concept": "concept",
@@ -36,12 +36,23 @@ def lines(value):
     return isinstance(value, list) and bool(value) and all(words(x) for x in value)
 
 
-def references(items):
+def references(items, scenes=None):
     check(isinstance(items, list) and items, "References required")
     for ref in items:
-        check(set(ref) == {"title", "url", "lesson"} and all(words(x) for x in ref.values())
+        fields = {"title", "url", "lesson"}
+        check(isinstance(ref,dict) and set(ref)-{"kinds","scenes"} == fields
+              and all(words(ref[key]) for key in fields)
               and urlsplit(ref["url"]).scheme == "https" and urlsplit(ref["url"]).hostname,
               "Expected title, HTTPS source and observation")
+        for key, allowed in (("kinds",ROUTES), ("scenes",scenes)):
+            if key in ref:
+                check(scenes is not None and lines(ref[key]) and set(ref[key]) <= allowed.keys(),
+                      "Invalid reference filter: "+key)
+
+
+def applies(ref, kind, scene):
+    return ((kind is None or "kinds" not in ref or kind in ref["kinds"])
+            and (scene is None or "scenes" not in ref or scene in ref["scenes"]))
 
 
 def validate_radio(spec):
@@ -67,7 +78,7 @@ def profile(root, name):
 
 
 def validate_profile(data, name):
-    check(isinstance(data,dict) and set(data)-{"routes","criteria"} ==
+    check(isinstance(data,dict) and set(data)-{"routes","criteria","bindings"} ==
           {"schema","id","draft","title","direction","rights","must","reject","departments",
            "scenes","radio","references"} and type(data["schema"]) is int
           and data["schema"]==1 and data["id"]==name and type(data["draft"]) is bool, "Invalid profile or ID")
@@ -79,16 +90,28 @@ def validate_profile(data, name):
           and data["departments"].keys()==read(LIBRARY/"departments.json").keys()
           and all(words(x) for x in data["departments"].values()), "Missing department rules")
     check(isinstance(data["scenes"],dict) and "default" in data["scenes"], "Missing default scene")
+    bindings = data.get("bindings", {})
+    check(isinstance(bindings,dict), "Expected a binding map")
+    for key, item in bindings.items():
+        check(words(key) and isinstance(item,dict) and set(item)=={"ref","sha256"} and words(item["ref"])
+              and isinstance(item["sha256"],str) and re.fullmatch("[0-9a-f]{64}",item["sha256"]),
+              "Expected a local reference and SHA-256 for "+key)
     for key, scene in data["scenes"].items():
         check(words(key) and isinstance(scene,dict) and
-              set(scene)-{"views","ref"}=={"setup","subject","must","reject"}
+              set(scene)-{"views","ref","assets"}=={"setup","subject","must","reject"}
               and words(scene["setup"]) and words(scene["subject"]) and lines(scene["must"])
-              and lines(scene["reject"]) and isinstance(scene.get("views",{}),dict)
-              and all(words(k) and words(v) for k,v in scene.get("views",{}).items()), "Incomplete scene")
+              and lines(scene["reject"]) and isinstance(scene.get("views",{}),dict), "Incomplete scene")
+        for name, view in scene.get("views",{}).items():
+            check(words(name) and (words(view) or isinstance(view,dict) and set(view)=={"description","camera"}
+                  and words(view["description"]) and words(view["camera"]) and view["camera"] in bindings),
+                  f"Invalid view or camera: {key} · {name}")
+        assets = scene.get("assets",[])
+        check(assets==[] or lines(assets) and len(assets)==len(set(assets))
+              and set(assets)<=bindings.keys(), "Invalid scene assets: "+key)
         if "ref" in scene:
             check(words(scene["ref"]), "Missing scene reference")
     if data["references"] != []:
-        references(data["references"])
+        references(data["references"],data["scenes"])
     for kind, conditions in data.get("criteria",{}).items():
         check(kind in ROUTES and isinstance(conditions,dict) and set(conditions)=={"must","reject"}
               and all(lines(items) or items==[] for items in conditions.values()),
@@ -119,21 +142,44 @@ def evidence_sha(path):
     return sha(path)
 
 
-def brief(root, asset, *, module=None, kind="prop", scene="default", view=None,
-          request="", knobs=None):
-    check(words(asset) and kind in ROUTES, "Provide an asset and a supported kind")
-    cfg = require_version(root)
-    project = selection(root, module)
-    check(not project["draft"], "초안입니다. 프로필의 방향·권리·조건을 검토한 뒤 draft를 false로 설정하세요.")
-    check(scene in project["scenes"], "프로필에 없는 장면입니다. "+scene)
+def scene_inputs(root, project, scene, view, cache):
+    stage = project["scenes"][scene]
+    selected = stage.get("views",{}).get(view)
+    items = {key:project["bindings"][key] for key in stage.get("assets",[])}
+    if stage.get("ref"):
+        items[None] = stage
+    if isinstance(selected,dict):
+        items[selected["camera"]] = project["bindings"][selected["camera"]]
+    stamps, errors = {}, []
+    for key, item in items.items():
+        path = item["ref"]
+        context = dict(profile=project["id"],scene=scene,ref=path)
+        if key:
+            context["binding"] = key
+        if key and key not in stage.get("assets",[]):
+            context["view"] = view
+        try:
+            if path not in cache:
+                cache[path] = evidence_sha(local(root,path))
+            stamps[path] = cache[path]
+        except (OSError,ValueError) as error:
+            errors.append(dict(context,code="reference_unavailable",error=getattr(error,"strerror",None) or str(error)))
+            continue
+        if key and item["sha256"] != stamps[path]:
+            errors.append(dict(context,code="binding_changed",error=f"{key} 원본이 바뀌어 재검토가 필요합니다."))
+    return stamps, errors
+
+
+def view_text(info):
+    return info if isinstance(info,str) else info["description"]+" · "+info["camera"]
+
+
+def resolve(project, asset, kind, scene, view=None, request="", knobs=None):
     stage = project["scenes"][scene]
     setup = stage["setup"]
     if view is not None:
         check(view in stage.get("views",{}), "장면에 없는 구도입니다. "+view)
-        setup += " · " + stage["views"][view]
-    stamps = {}
-    if stage.get("ref"):
-        stamps[stage["ref"]] = evidence_sha(local(root, stage["ref"]))
+        setup += " · " + view_text(stage["views"][view])
     rules = read(LIBRARY/"departments.json")
     route = {}
     for key in project.get("routes",{}).get(kind,ROUTES[kind].split()):
@@ -153,17 +199,49 @@ def brief(root, asset, *, module=None, kind="prop", scene="default", view=None,
     extra = project.get("criteria",{}).get(kind,{"must":[],"reject":[]})
     must = project["must"]+stage["must"]+extra["must"]
     reject = project["reject"]+stage["reject"]+extra["reject"]
-    check(not set(must).intersection(reject), "필수 조건과 반려 조건에 같은 문장이 있습니다.")
-    from .jobs import pipeline_hash
-    return dict(schema=1, project_id=cfg["project_id"], studio_version=__version__, pipeline_sha256=pipeline_hash(),
-                inputs=stamps, criteria=extra, rules=knowledge.select(kind,route), module=project["id"], profile_sha256=digest(project),
+    conflicts = []
+    for text in sorted(set(must).intersection(reject)):
+        sources = [("profile",project), ("scenes."+scene,stage), ("criteria."+kind,extra)]
+        origins = {k:[name+"."+k for name, group in sources if text in group[k]] for k in ("must","reject")}
+        item = dict(code="criteria_conflict",profile=project["id"],scene=scene,text=text,**origins,
+                    error=f"필수 조건과 반려 조건에 같은 문장이 있습니다. {text}")
+        if text in extra["must"] or text in extra["reject"]:
+            item["kind"] = kind
+        conflicts.append(item)
+    return dict(criteria=extra, rules=knowledge.select(kind,route), module=project["id"],
                 title=project["title"], direction=project["direction"], rights=project["rights"],
                 asset=asset, kind=kind, request=request, scene=scene, view=view,
                 subject=stage["subject"], setup=setup, allow_import=False,
                 must=must, reject=reject,
-                references=project["references"], departments=route, radio=recipe,
+                departments=route, radio=recipe,
                 deliverables=(["분리된 편집 원본", "정적 FBX", "Base Color · Normal · ORM", "제어광 A/B"]
-                              if kind in ("prop","radio") else ["편집 원본", "검토용 화면", "공정별 검토 증거"]))
+                              if kind in ("prop","radio") else ["편집 원본", "검토용 화면", "공정별 검토 증거"])), conflicts
+
+
+def pending(project):
+    return (["draft"] if project["draft"] else []) + [
+        key for key in ("direction","rights","must","reject") if not (words(project[key]) or lines(project[key]))]
+
+
+def brief(root, asset, *, module=None, kind="prop", scene="default", view=None,
+          request="", knobs=None, preview=False):
+    check(words(asset) and kind in ROUTES, "Provide an asset and a supported kind")
+    cfg = readable(root) if preview else require_version(root)
+    project = selection(root, module)
+    check(preview or not project["draft"], "초안입니다. 프로필의 방향·권리·조건을 검토한 뒤 draft를 false로 설정하세요.")
+    check(scene in project["scenes"], "프로필에 없는 장면입니다. "+scene)
+    result, conflicts = resolve(project,asset,kind,scene,view,request,knobs)
+    stamps, errors = scene_inputs(root,project,scene,view,{})
+    result.update(project_id=cfg["project_id"],studio_version=__version__,inputs=stamps,
+                  references=[r for r in project["references"] if applies(r,kind,scene)])
+    errors.extend(conflicts)
+    if preview:
+        return dict(result,preview=True,draft=project["draft"],pending=pending(project),errors=errors,
+                    project_version=cfg["studio_version"])
+    if errors:
+        raise ValueError(errors[0]["error"])
+    from .jobs import pipeline_hash
+    return dict(result,schema=1,profile_sha256=digest(project),pipeline_sha256=pipeline_hash())
 
 
 def markdown(order):

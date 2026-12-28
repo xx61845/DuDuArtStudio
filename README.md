@@ -1,15 +1,17 @@
-# DuDuArtStudio 1.0
+# DuDuArtStudio 1.1
 
 게임 프로젝트에서 Codex와 함께 미술 방향을 관리하고 의뢰서를 확정한다. 편집 가능한 라디오 시안 생성, 기존 정적 소품 가공, 외부 원본과 검수 자료 등록, 작업 비교를 지원한다. 사람은 프로필 설명서를 열어 어떤 제작 기준이 적용되는지 확인할 수 있다.
 
 **[설치 및 버전 선택](PLUGIN.md) · [노하우의 기록과 공유 검토](KNOWLEDGE.md) · [개발 명세](docs/SPEC.md) · [설계 근거](docs/research/Art-Inhouse.md)**
+
+**[피드백과 자동 개선](docs/Feedback.md)**　게임 원본과 대화를 제외하고 실행 결과를 PC에 기록한다. 허용한 PC에서는 AI가 제안한 진단 안내를 중립 프로젝트에서 검증하고 다음 의뢰부터 적용한다.
 
 ## 시작하기
 
 1. 이 폴더를 유지할 위치에 두고 PowerShell 7에서 `& .\install.ps1 -RegisterPlugin`을 실행한다. 설치 안내에서 지원 환경을 확인한다.
 2. 게임 폴더에서 새 Codex 세션을 열어 “DuDuArtStudio로 이 게임의 아트 프로필을 찾아줘. 아직 초기화하지 말고 현재 상태만 알려줘.”라고 요청한다.
 3. 처음이면 “이 게임 루트에 Main 프로필 초안을 만들어줘. 확정된 자료를 근거로 방향과 검토 조건을 작성하고 미확정 항목을 정리해줘.”라고 요청한다.
-4. 사용자가 제작 기준과 자료 사용 범위를 확인한 후 초안의 `draft`를 `false`로 바꾸고 설명서를 새로 만든다. 게임의 `DuDuArtStudioProfile/index.html`을 연다. 설정 변경은 원본 JSON에서 한다. 화면의 선택은 열람 범위다.
+4. 초안에서도 설명서에서 프로필, 장면, 구도와 작업 종류를 선택해 충돌과 미확정 조건을 확인할 수 있다. 사용자가 제작 기준과 자료 사용 범위를 확인한 후 초안의 `draft`를 `false`로 바꾸고 설명서를 새로 만든다. 게임의 `DuDuArtStudioProfile/index.html`을 연다. 설정 변경은 원본 JSON에서 한다. 화면의 선택은 열람 범위다.
 5. 예를 들어 “야간 장면의 나침반 UI 의뢰서를 작성하고 최소 크기에서 확인할 항목을 정리해줘. 제작과 승인은 보류해.”라고 요청한다. 사용자가 제공하지 않은 수치와 미술 기준은 추정으로 구분한다.
 
 ## 게임과 프로필의 경계
@@ -45,19 +47,22 @@
 
 ## CLI로 직접 확인하기
 
-설치 후 게임 루트에서 실행한다. `init`은 최초 한 번만 필요하다. 하위 폴더에서 기존 설정을 찾을 수 있다. 명시할 때는 명령 앞에 `--workspace <게임루트>`를 넣는다. 아래는 배포판 1.0.0을 직접 호출하는 예시다. 플러그인은 프로젝트가 채택한 버전을 확인해 선택한다.
+설치 후 게임 루트에서 실행한다. `init`은 최초 한 번만 필요하다. 하위 폴더에서 기존 설정을 찾을 수 있다. 명시할 때는 명령 앞에 `--workspace <게임루트>`를 넣는다. 아래는 배포판 1.1.0을 직접 호출하는 예시다. 플러그인은 프로젝트가 채택한 버전을 확인해 선택한다.
 
 ~~~powershell
-$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\1.0.0\Scripts\dudu.exe"
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\1.1.0\Scripts\dudu.exe"
 & $dudu init Sample --profile Main
 & $dudu doctor
+& $dudu brief Compass --kind ui --preview
 # 프로필 내용을 채우고 검토한 후 draft를 false로 저장한다.
 & $dudu report
 & $dudu brief Compass --kind ui --profile Main
 & $dudu plan Compass --kind ui --profile Main --request "최소 크기에서 확인"
 & $dudu jobs
+& $dudu audit
 ~~~
 
+- `brief 에셋 --preview`는 미확정 조건과 충돌을 보여 준다. `plan`용 지문은 발급하지 않는다. `research 검색어`는 현재 프로필과 공통 자료를 함께 검색한다. `--kind ui --scene default`로 범위를 좁히거나 `--shared-only`로 공통 자료만 찾는다.
 - `add-profile NAME`으로 새 초안을 만든다. `use NAME`은 프로젝트에 저장되는 기본값을 변경한다. 한 번만 적용할 때는 `--profile NAME`을 쓴다.
 - `brief`의 `brief_sha256`을 같은 의뢰의 `plan --expect`에 전달하면 미리 본 내용이 바뀌었을 때 중단한다. 수정안은 `--parent ID`로 연결한다. 확정된 작업은 `Saved/DuDu/jobs`에서 찾는다.
 - `make radio --knobs 1`은 지원되는 프로필에서 Blender를 실행한다. 가공할 원본은 `plan` 후 `build ID --source model.blend --maker NAME --rights TEXT`로 지정한다. Blender 5.3.1 이상 5.4 미만과 독립적으로 열 수 있는 신뢰된 입력이 필요하다. 실행 위치는 PC의 `BLENDER_EXE` 환경변수로 지정할 수 있다.

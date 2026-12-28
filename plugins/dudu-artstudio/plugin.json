@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dudu-artstudio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "게임 프로젝트의 미술 방향과 검토 조건을 확인하고 로컬 제작 명세를 고정합니다.",
   "extensions": {
     "com.openai": {

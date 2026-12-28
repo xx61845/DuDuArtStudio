@@ -128,6 +128,7 @@ def produce(root, key, *, source=None, rights=None, maker=None, evidence=(), man
     try:
         return _produce(root,folder,order,source,rights,maker,evidence,manual)
     except Exception as error:
+        error.dudu_failed_job=key
         try:
             save(local(folder,"failure.json"),dict(reason=str(error) or type(error).__name__,time=now()))
         except (OSError,ValueError) as failure:

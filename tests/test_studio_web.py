@@ -2,6 +2,7 @@
 from io import BytesIO
 from pathlib import Path
 import re
+from unittest.mock import patch
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -15,6 +16,7 @@ from artstudio.studio import create_app
 class StudioWebTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.dict("os.environ",DUDU_FEEDBACK=str(self.root/"web.sqlite3"),DUDU_ORIGIN="synthetic"))
         p=workspace.template("Main")
         p.update(draft=False, direction="Travel", rights="test", must=["clear"], reject=["noise"],
                  radio=dict(form="field", body="#122334", accent="#3D934A", knobs=2))
@@ -89,6 +91,11 @@ class StudioWebTests(unittest.TestCase):
         state = jobs.inspect(self.root, key)
         self.assertEqual(state["review"]["note"], "색상 수정")
         self.assertFalse(state["engine_approved"])
+        from artstudio import feedback
+        from contextlib import closing
+        with closing(feedback.connect()) as db:
+            logged={r[0] for r in db.execute("SELECT operation FROM events WHERE surface='web' AND outcome='success'")}
+            self.assertTrue({"plan","queue","produce","review"}<=logged)
 
         (jobs.job_path(self.root, key) / "inputs/icon.svg").write_bytes(b"changed")
         self.rejected(self.client.get(url))

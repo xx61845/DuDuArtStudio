@@ -6,6 +6,7 @@ import shutil
 import socket
 from tempfile import TemporaryDirectory
 import threading
+from time import monotonic
 import webbrowser
 
 from starlette.applications import Starlette
@@ -18,7 +19,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 import uvicorn
 
-from . import __version__, jobs, orders
+from . import __version__, feedback, jobs, orders
 from .dudu import refresh
 from .workspace import require_version
 from .project import LIBRARY, check, local, read
@@ -30,6 +31,7 @@ CSP = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe
 
 
 def error(request, exc):
+    request.scope["outcome"]=feedback.classify(exc)
     if isinstance(exc, HTTPException):
         return JSONResponse({"error": str(exc.detail)}, exc.status_code)
     return JSONResponse({"error": str(exc) or "작업 기록이나 입력값을 확인하세요."}, 400)
@@ -173,7 +175,8 @@ def create_app(root, origin, stop=None):
             return JSONResponse(dict(brief=brief, digest=digest))
         check(digest == data.get("digest"), "조건이 바뀌었습니다. 의뢰서를 다시 확인하세요.")
         planned=await run_in_threadpool(jobs.plan, root, brief, parent=data.get("parent"))
-        await run_in_threadpool(refresh,root)
+        request.scope["job_id"]=planned["id"]
+        request.scope["outcome"]=feedback.result("plan",await run_in_threadpool(refresh,root))
         return JSONResponse(planned)
 
     async def review(request):
@@ -181,12 +184,20 @@ def create_app(root, origin, stop=None):
         key = request.path_params["key"]
         check(isinstance(data, dict) and data.get("confirm") == key, "검토할 작업 ID를 다시 확인하세요.")
         result = await run_in_threadpool(jobs.review, root, key, data["decision"], data["reviewer"], data["note"])
-        await run_in_threadpool(refresh,root)
+        request.scope["job_id"]=key
+        report=await run_in_threadpool(refresh,root)
+        request.scope["outcome"]=feedback.result("review",dict(**result,**report))
         return JSONResponse(result)
 
     def finish(key, temp, args):
+        def process():
+            try:
+                result=jobs.produce(root,key,**args)
+            finally:
+                report=refresh(root)
+            return dict(**result,**report)
         try:
-            jobs.produce(root, key, **args)
+            feedback.observe("web","produce",process)
         except Exception:
             logging.exception("Studio job failed: %s", key)
         finally:
@@ -194,7 +205,6 @@ def create_app(root, origin, stop=None):
             lock.release()
             if temp:
                 temp.cleanup()
-            refresh(root)
 
     async def produce(request):
         key = request.path_params["key"]
@@ -262,8 +272,15 @@ def create_app(root, origin, stop=None):
             if not count.isdecimal() or len(count)>10 or int(count) > (512*1024**2 if upload else 65536):
                 return await JSONResponse({"error": "요청 크기를 확인하세요. 파일은 합계 512MB 미만입니다."}, 413)(scope, receive, send)
 
+        started=monotonic()
         async def secure_send(message):
             if message["type"] == "http.response.start":
+                if req.url.path.startswith("/api/"):
+                    action=req.url.path.split("/")[2]
+                    if action in {"catalog","jobs","job","compare","brief","plan","produce","review"}:
+                        result=scope.get("outcome",("success","ok") if message["status"]<400 else ("error","unhandled"))
+                        await run_in_threadpool(feedback.record,"web","queue" if action=="produce" else action,*result,
+                                                duration_ms=int((monotonic()-started)*1000),job_id=scope.get("job_id"))
                 headers = MutableHeaders(scope=message)
                 headers.update({"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
                                 "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer",

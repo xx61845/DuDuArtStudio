@@ -55,6 +55,12 @@ def require_version(root):
     return data
 
 
+def readable(root):
+    data=settings(root)
+    check(data["studio_version"] in ("1.0.0",__version__), "지원되는 버전의 작업을 선택하세요.")
+    return data
+
+
 def template(name):
     base = dict(subject="장면 미지정", setup="구도와 용도를 확인한다.",
                 must=["장면에 따라 달라지는 조건을 확인한다."], reject=["근거 없이 시대와 배경을 단정한다."])

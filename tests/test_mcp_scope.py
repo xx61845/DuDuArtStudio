@@ -16,7 +16,8 @@ class ScopeTests(unittest.IsolatedAsyncioTestCase):
         from mcp.client.stdio import StdioServerParameters
 
         with TemporaryDirectory(prefix="studio scope ") as tmp:
-            root = Path(tmp).resolve()
+            root = Path(tmp).resolve()/"game"
+            root.mkdir()
             ref = root / "view.txt"
             ref.write_text("side")
             for name in ("Preview", "Main"):
@@ -31,7 +32,8 @@ class ScopeTests(unittest.IsolatedAsyncioTestCase):
 
             main, other = plan("Main"), plan("Preview")
             params = StdioServerParameters(
-                command=sys.executable, env={"PYTHONPATH": str(Path(dudu.__file__).resolve().parents[1])},
+                command=sys.executable, env={"PYTHONPATH": str(Path(dudu.__file__).resolve().parents[1]),
+                                             "DUDU_FEEDBACK":str(root.parent/"mcp.sqlite3"),"DUDU_ORIGIN":"synthetic"},
                 args=["-B", "-c", "from artstudio.dudu import serve; serve()", "--workspace", str(root),
                       "--profile", "Main"])
             request = dict(asset="prop", kind="prop", scene="01", view="side")
@@ -55,8 +57,19 @@ class ScopeTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse((await client.call_tool(tool, calls[tool])).is_error, tool)
                 self.assertTrue((await client.call_tool("job", dict(key=other))).is_error)
                 self.assertEqual(files, {p: p.read_bytes() for p in root.rglob("*") if p.is_file()})
+                profile = root/workspace.HOME/"Main/profile.json"
+                save(profile,dict(read(profile),draft=True))
+                self.assertTrue((await client.call_tool("brief", request)).is_error)
+                preview = (await client.call_tool("brief", dict(request,preview=True))).structured_content
+                self.assertTrue(preview["draft"])
+                self.assertNotIn("brief_sha256",preview)
 
                 declaration = root / workspace.HOME / "project.json"
                 save(declaration, dict(read(declaration), project_id="Changed"))
                 for tool, args in calls.items():
                     self.assertTrue((await client.call_tool(tool, args)).is_error, tool)
+            from contextlib import closing
+            import sqlite3
+            with closing(sqlite3.connect(root.parent/"mcp.sqlite3")) as db:
+                reasons = dict(db.execute("SELECT reason,count(*) FROM events WHERE surface='mcp' GROUP BY reason"))
+                self.assertEqual((reasons["view"],reasons["scene"],reasons["draft"]),(1,1,1))
