@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.fbx binary
+*.blend binary
+# Keep the generated third-party bundle and its embedded shader source intact.
+src/artstudio/library/viewer.vendor.js -diff

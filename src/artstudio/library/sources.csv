@@ -1,0 +1,29 @@
+ID,분야,자료,주소,적용
+S01,자산 시스템,OpenAssetIO,https://github.com/OpenAssetIO/OpenAssetIO,호스트와 자산 관리 경계를 분리한다. 선택한 프로필과 사용 가능 경로를 호스트 호출 전에 판정한다.
+S02,장면 구성,Introduction to OpenUSD,https://openusd.org/dev/intro.html,대안의 선택과 실물 참조를 구분한다. 대체 프로필에 이전 게임 패키지를 복사하지 않는다.
+S03,색 관리,OCIO authoring,https://opencolorio.readthedocs.io/en/latest/guides/authoring/overview.html,파일 역할과 출력 변환을 분리한다. 컬러와 데이터는 다르게 처리한다.
+S04,거칠기,OpenPBR Surface,https://academysoftwarefoundation.github.io/OpenPBR/,관찰자가 조절하는 거칠기와 분포 인자를 구분한다. 전환 과정에서 거칠기 채널의 제곱을 중복 적용하지 않는다.
+S05,표면 노멀,glTF 2.0,https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html,RGB 기본색과 선형 ORM 및 탄젠트 법선 채널을 구분한다. glTF의 +Y와 DirectX의 -Y 변환 횟수를 기록한다.
+S06,베이크 노멀,Blender Cycles bake,https://docs.blender.org/manual/en/latest/render/cycles/baking.html?highlight=bake,출력 UV와 활성 이미지 노드를 지정하고 베이크 신호마다 대상을 교체한다.
+S07,베이크 노멀,Blender bake implementation,https://raw.githubusercontent.com/blender/blender/main/source/blender/render/intern/bake.cc,법선의 좌표 변환과 경계 확장을 별도로 추적한다.
+S08,베이크 노멀,Blender texture margin,https://raw.githubusercontent.com/blender/blender/main/source/blender/render/intern/texture_margin.cc,경계에서 성분 보간이 발생할 수 있다. RGB8 저장 전 실수 벡터의 길이와 방향을 검사한다.
+S09,모델링 UV,Blender UV tools,https://docs.blender.org/manual/en/5.0/modeling/meshes/editing/uv.html,섬 겹침과 퇴화 및 1텍셀 미만 삼각형을 구분한다.
+S10,임포트 FBX,Epic Static Mesh,https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine,베이크 전 삼각화한다. 피벗·축·크기·재질 슬롯을 재개방해서 대조한다.
+S11,임포트,Epic Python in Editor,https://dev.epicgames.com/documentation/en-us/unreal-engine/scripting-the-unreal-editor-using-python,에디터 프로세스 안에서만 패키지를 생성한다.
+S12,비교 촬영,Epic Screenshot Comparison,https://dev.epicgames.com/documentation/en-us/unreal-engine/screenshot-comparison-tool-in-unreal-engine,시점과 효과를 등록한다. 전체 차이와 영역별 변화를 나눠 기록한다.
+S13,비교 촬영,NIST Blocking,https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm,동일한 조건 안에서 관심 변수를 바꾼다. 다른 광량의 복귀 컷을 잡음 근거로 쓰지 않는다.
+S14,밉 스트리밍,Epic Texture Streaming Overview,https://dev.epicgames.com/documentation/en-us/unreal-engine/texture-streaming-overview-for-unreal-engine,같은 스트리밍 풀에서도 프레임에 상주한 밉이 달라질 수 있다. 자산별 current를 기록한다.
+S15,지각 검수,Measuring the Perception of Visual Realism in Images,https://www.microsoft.com/en-us/research/wp-content/uploads/2001/01/EGRW2001-Rademacher-final_version.pdf,텍스처와 그림자 특성에 대한 지각 실험의 조건을 읽는다. 픽셀 차이를 사실성 점수로 변환하지 않는다.
+S16,조명,Lighting Technology of The Last of Us Part II,https://history.siggraph.org/wp-content/uploads/2022/08/2020-Talks-Doghramachi_Lighting-Technology-of-The-Last-of-Us-Part-II.pdf,정적 표면과 움직이는 물체의 조명 연속성을 별도 샷에서 대조한다.
+S17,스캔,The Astronauts photogrammetry,https://www.theastronauts.com/2014/03/visual-revolution-vanishing-ethan-carter/,촬영과 재구성 및 정리 공정의 경계를 구분한다. 재구성된 모델의 축척과 촬영 시 고정된 반사를 점검한다.
+S18,인물 표정,Diel et al.,https://pubmed.ncbi.nlm.nih.gov/38082445/,얼굴 부위별 반응 시차는 표정과 함께 판독한다.
+S19,애니메이션 접지,Footskate Cleanup,https://research.cs.wisc.edu/graphics/Gallery/kovar.vol/Cleanup/,접촉 구간과 전환을 구분하고 목표점 좌표계의 잔차를 잰다.
+S20,VFX 비,Remedy Northlight,https://www.remedygames.com/article/how-northlight-makes-alan-wake-2-shine,차폐 영역 누수와 효과 복귀를 분리한다.
+S21,재현성,Reproducible Builds,https://reproducible-builds.org/docs/recording/,도구 버전과 입력·설정·산출물 지문을 기록한다.
+S22,설치,PyPA src layout,https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/,소스 트리 밖에서 배포본을 실행한다.
+S23,설치,PyPA project scripts,https://packaging.python.org/en/latest/guides/writing-pyproject-toml/,기본 CLI와 선택형 MCP 진입점을 선언한다.
+S24,MCP,Tools specification,https://modelcontextprotocol.io/specification/2025-11-25/server/tools,작은 인자와 구조화 출력을 쓴다. 에디터 쓰기 권한을 분리한다.
+S25,MCP,Python SDK,https://github.com/modelcontextprotocol/python-sdk,stdio 실제 클라이언트에서 도구 발견과 호출을 검사한다.
+S26,파일 보호,Python pathlib,https://docs.python.org/3/library/pathlib.html,프로젝트 내부의 링크가 쓰기 대상을 바꾸지 못하도록 원 경로와 해석 경로를 대조한다.
+S27,표면 노멀,Blender Bump,https://docs.blender.org/UATEST/manual/en/dev/render/shader_nodes/displacement/bump.html,높이장과 강도를 구분하고 양자화된 법선 분포를 다시 확인한다.
+S28,표면 노멀,Microsoft D3DXComputeNormalMap,https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dxcomputenormalmap,요철의 크기뿐 아니라 높이 변화율과 채널 방향을 확인한다.

@@ -1,0 +1,20 @@
+{
+  "name": "dudu-art-tools",
+  "interface": {
+    "displayName": "DuDu Art Tools"
+  },
+  "plugins": [
+    {
+      "name": "dudu-artstudio",
+      "source": {
+        "source": "local",
+        "path": "./plugins/dudu-artstudio"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

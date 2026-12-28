@@ -1,0 +1,198 @@
+{
+  "concept": {
+    "name": "콘셉트 아트",
+    "tasks": [
+      "의뢰서에서 용도, 보는 거리, 바꿀 수 없는 구조를 뽑는다. 자료마다 기능·치수와 표현 양식 중 어디를 참고할지 표시한다.",
+      "형태가 미정이면 장식을 생략한 서로 다른 윤곽을 실제 표시 크기로 비교한다. 이미 방향이 확정됐다면 그 안에서 해결할 문제만 그린다.",
+      "선택한 형태에 비례, 연결부, 조작 방향을 표시한다. 보이지 않는 면의 추정은 사실과 구분한다."
+    ],
+    "evidence": [
+      "참고한 출처와 적용 범위, 대안 선택 이유 또는 기존 방향의 근거",
+      "크기 기준과 기능 부위가 보이는 설계도 또는 주석을 단 시안"
+    ],
+    "references": [
+      {
+        "title": "Riot Games · Concept Art",
+        "url": "https://www.riotgames.com/en/artedu/concept-art",
+        "lesson": "제작 제약을 정한 다음 빠르게 대안을 탐색하고 팀이 공유할 방향으로 좁힌다."
+      },
+      {
+        "title": "Hertz 외 · Style Aligned Image Generation via Shared Attention, CVPR 2024",
+        "url": "https://arxiv.org/html/2312.02133v2",
+        "lesson": "4절의 일부 비교 방식은 참조 그림의 피사체까지 반복해 일관성 점수가 올랐다. 화풍의 일치와 대상의 정확도를 따로 본다."
+      }
+    ]
+  },
+  "character": {
+    "name": "캐릭터 아트",
+    "tasks": [
+      "인물을 구별하는 체형, 얼굴 비례, 머리와 의상의 큰 형태를 표시한다. 방향과 자세만 바꿔도 같은 인물인지 실제 카메라에서 확인한다.",
+      "관절 주변의 메시 흐름과 의상 겹침을 확인하고 머리카락, 피부, 부속품을 분리해 수정할 수 있게 둔다.",
+      "리그가 있으면 대표 자세와 표정에서 관통, 눈꺼풀 접촉과 관절 부피 변화를 본다. 정적 조형만 있을 때는 변형 검사를 미확인으로 남긴다."
+    ],
+    "evidence": [
+      "식별 특징을 표시한 정면·측면·후면과 실제 게임 화면 크기의 윤곽",
+      "조형 원본과 의상·머리 분리 내역, 변형을 요구한 경우 중립 자세와 대표 동작 비교"
+    ],
+    "references": [
+      {
+        "title": "Riot Games · Clarity in League",
+        "url": "https://www.leagueoflegends.com/en-us/news/dev/clarity-in-league/",
+        "lesson": "외형 변형에서도 대상을 알아보게 하는 핵심 윤곽을 유지하고 시선 방향이 읽히는지 살핀다."
+      }
+    ]
+  },
+  "environment": {
+    "name": "환경 아트",
+    "tasks": [
+      "건축물·소품·식생을 플레이에 미치는 영향과 노출 거리별로 구분한다. 치수 기준을 세우고 단순 형상으로 시야와 이동 공간을 먼저 확인한다.",
+      "배치용 원점과 접지면을 정한다. 움직임·파괴·반복 배치 요구를 근거로 어떤 부품을 따로 두고 어떤 부품을 합칠지 정한다.",
+      "배치 가능하면 실제 이동 경로에서 가림, 충돌, 반복 무늬를 확인한다. 단품이면 바닥 접촉과 뒤쪽 연결을 여러 각도에서 살핀다."
+    ],
+    "evidence": [
+      "실측 또는 추정 치수의 근거와 조립 구조를 볼 수 있는 편집 원본",
+      "배치 전후의 같은 구도 또는 단품의 접지·부품 결합을 보여 주는 다각도 화면"
+    ],
+    "references": [
+      {
+        "title": "Riot Games · 발로란트 맵 환경 연출의 기술",
+        "url": "https://playvalorant.com/ko-kr/news/dev/the-art-of-valorant-map-environments/",
+        "lesson": "기본 동선을 보존하며 단순한 형태로 공간을 조율하고 플레이 중 충돌과 시각적 혼잡을 확인한다."
+      },
+      {
+        "title": "Embark · Making the Procedural Buildings of THE FINALS",
+        "url": "https://www.sidefx.com/community/making-the-procedural-buildings-of-the-finals-using-houdini/",
+        "lesson": "같은 제작 도구에서도 파괴가 필요한 건물과 부품을 반복 배치하는 건물의 조립 방식을 달리했다."
+      }
+    ]
+  },
+  "material": {
+    "name": "재질·텍스처 아트",
+    "tasks": [
+      "표면별 바탕 물질, 코팅, 손때와 마모 원인을 구분한다. 사용 흔적은 접촉 위치에 맞추고 조명 아래 달라져야 할 반사를 기본색에 그려 넣지 않는다.",
+      "프로필의 셰이딩 방식에 맞춰 색, 거칠기, 금속성, 법선 또는 전용 마스크의 쓰임과 색 공간을 적는다. 의도적으로 그린 명암은 적용 범위를 명시한다.",
+      "같은 구도에서 광원 하나를 바꾸고 재질 경계, 반사 이동, UV 이음과 확대·축소 시 무늬를 확인한다."
+    ],
+    "evidence": [
+      "편집 가능한 재질과 표면별 텍스처의 채널·색 공간·법선 방향 기록",
+      "같은 부위의 기준광과 변경광 비교, 재질 경계와 이음부 확대 화면"
+    ],
+    "references": [
+      {
+        "title": "Epic Games · Physically Based Materials",
+        "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine",
+        "lesson": "언리얼의 PBR에서 거칠기가 반사 선명도를 바꾼다. 얼룩과 마찰 자국은 거칠기 맵으로도 구분할 수 있다."
+      }
+    ]
+  },
+  "animation": {
+    "name": "애니메이션·리깅",
+    "tasks": [
+      "뼈대나 기계의 회전축, 구동 범위, 루트 이동과 접촉 상대를 정한다. 동작 시작·접촉·해제 프레임을 표시한다.",
+      "고정돼야 하는 손·발이나 손잡이의 위치를 접촉 상대의 좌표계에서 비교한다. 접촉 전후에도 관절이 튀거나 소품을 관통하지 않는지 본다.",
+      "체형을 바꾸거나 모션을 옮겼다면 실제 대상에서 재생한다. 반복 동작은 마지막과 첫 프레임의 위치·속도도 맞춰 본다."
+    ],
+    "evidence": [
+      "리그와 동작 원본, 재생 속도와 프레임 구간, 구동부·접점 목록",
+      "정상 속도 재생 자료와 접촉 전후 프레임, 필요 시 접점 위치 변화 기록"
+    ],
+    "references": [
+      {
+        "title": "Kovar 외 · Footskate Cleanup for Motion Capture Editing",
+        "url": "https://research.cs.wisc.edu/graphics/Gallery/kovar.vol/Cleanup/",
+        "lesson": "프레임마다 접지 제약을 따로 풀면 제약이 켜지거나 풀리는 순간 동작이 끊길 수 있다."
+      },
+      {
+        "title": "Epic Games · IK Rig Retargeting",
+        "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/ik-rig-animation-retargeting-in-unreal-engine",
+        "lesson": "서로 다른 뼈대 사이로 동작을 옮길 때 손발 접점을 유지하도록 IK를 설정할 수 있다."
+      }
+    ]
+  },
+  "lighting": {
+    "name": "라이팅 아트",
+    "tasks": [
+      "주광의 근거, 시선이 먼저 닿아야 할 곳과 가려야 할 영역을 표시한다. 카메라, 노출 방식, 색 변환과 광원 설정을 기록한다.",
+      "비교용 화면에서는 구도와 노출을 고정하고 광원 조건 하나만 바꾼다. 접촉 그림자, 반사와 밝거나 어두운 부분의 정보 손실을 본다.",
+      "게임에 노출 적응이 있다면 실제 설정으로 밝은 곳과 어두운 곳 사이를 이동해 안정화 전후를 비교한다."
+    ],
+    "evidence": [
+      "카메라·노출·색 변환 값과 바꾼 광원 조건을 적은 같은 구도의 비교 화면",
+      "장면 의뢰 시 플레이 시점과 전환 직후·안정화 후의 가시성 기록"
+    ],
+    "references": [
+      {
+        "title": "Epic Games · Auto Exposure",
+        "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine",
+        "lesson": "자동 노출은 장면 휘도에 따라 달라진다. 수동 노출 비교와 실제 플레이 중의 적응을 구분한다."
+      }
+    ]
+  },
+  "vfx": {
+    "name": "시각 효과",
+    "tasks": [
+      "효과의 발생 원인과 플레이어가 알아야 할 상태를 적는다. 시작·최대 강도·소멸 시점과 영향을 받는 공간을 정한다.",
+      "실제 배경에서 차폐, 경계, 잔상과 반복 시 누적을 확인한다. 판정 범위가 있는 효과는 범위와 시각 신호를 겹쳐 본다.",
+      "효과를 끈 대조 화면과 비교해 다른 신호가 가려지거나 종료 뒤 의도하지 않은 흔적이 남는지 확인한다."
+    ],
+    "evidence": [
+      "효과 원본과 발생 조건, 시작부터 소멸 또는 다음 상태까지의 재생 기록",
+      "같은 구도의 효과 켬·끔 화면과 차폐 경계 또는 판정 범위 대조"
+    ],
+    "references": [
+      {
+        "title": "Riot Games · Visual Effects",
+        "url": "https://www.riotgames.com/en/artedu/visual-effects",
+        "lesson": "효과는 어떤 행동이나 상태인지 전달하며, 여러 효과 사이에서도 출처를 구별할 수 있어야 한다."
+      },
+      {
+        "title": "Remedy · How Northlight makes Alan Wake 2 shine",
+        "url": "https://www.remedygames.com/article/how-northlight-makes-alan-wake-2-shine",
+        "lesson": "실내와 덮개 아래로 비가 새지 않도록 차폐물을 동적 마스크로 처리했다."
+      }
+    ]
+  },
+  "ui": {
+    "name": "UI 아트",
+    "tasks": [
+      "정보의 우선순위와 대상 기기의 표시 크기를 정한다. 상태를 구분할 때 형태·문구 등 색 이외의 단서도 둔다.",
+      "실제 크기로 밝고 어두운 배경에 겹쳐 읽는다. 대상 언어의 긴 문자열, 확대와 화면비 변화에서 잘림을 확인한다.",
+      "상호작용 요소면 기본·집중·선택·비활성 상태를 비교한다. 배경 대비는 목표 플랫폼에서 채택한 접근성 기준과 대조한다."
+    ],
+    "evidence": [
+      "편집 원본과 대상 해상도별 실제 크기 화면, 필요한 상태와 문자열 변형",
+      "최저 대비가 나타난 배경과 측정값, 사용한 지침 또는 아직 정하지 못한 조건"
+    ],
+    "references": [
+      {
+        "title": "Microsoft · Xbox Accessibility Guideline 102",
+        "url": "https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/102",
+        "lesson": "중요한 일반 크기 글자·시각 요소는 배경 대비 4.5대 1 이상, 대형은 3대 1 이상을 권한다. 크기 분류는 기기별로 다르다."
+      }
+    ]
+  },
+  "technical": {
+    "name": "테크니컬 아트",
+    "tasks": [
+      "원본부터 제출 형식까지 도구 버전, 변환 과정과 의존 파일을 적는다. 대상 플랫폼과 확인된 성능 예산을 분리해 기록한다.",
+      "결과를 다시 열어 원본과 대조한다. 메시라면 축·단위·피벗·재질 연결을, 셰이더라면 입력 채널과 대상 환경의 컴파일 결과를 본다.",
+      "의뢰한 실행 환경이 있으면 대표 장면에서 메모리와 프레임 비용을 측정한다. 실행하지 않은 항목은 검사 기록에서 미확인으로 분리한다."
+    ],
+    "evidence": [
+      "원본과 출력 파일의 대응, 도구·설정·검사 로그와 재개방 결과",
+      "대상 기기와 측정 조건을 적은 성능 자료 또는 측정하지 못한 항목과 사유"
+    ],
+    "references": [
+      {
+        "title": "Epic Games · Data Validation",
+        "url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/data-validation-in-unreal-engine",
+        "lesson": "명명 규칙과 용량·성능 예산을 사용자 규칙으로 검사할 수 있다. 기본 명령줄 검사는 C++ 규칙만 실행한다."
+      },
+      {
+        "title": "Xiang 외 · Native and Compact Structured Latents for 3D Generation",
+        "url": "https://arxiv.org/html/2512.14692v1",
+        "lesson": "부록 F에서 형상·재질 생성 뒤 남는 작은 구멍과 부품 구조 표현의 한계를 보고했다. 기능 부위는 원본에서 다시 확인한다."
+      }
+    ]
+  }
+}

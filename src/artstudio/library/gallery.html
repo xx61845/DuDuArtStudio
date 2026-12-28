@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DuDu Art Studio · 제작 검토</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#efece6;color:#22211f;font:16px/1.65 'Malgun Gothic',sans-serif;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.03em}
+header,main,footer{width:min(94%,1440px);margin:auto}
+header{padding:25px 0 19px;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid}
+.logo{font:bold 28px/1 'Arial';letter-spacing:-1.8px}.logo i{background:#fc5735;display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
+header span,small,.metric,footer{font:13px/1.6 Consolas,'Malgun Gothic',sans-serif;letter-spacing:0;color:#5e5851}
+.intro{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:28px 0 24px}
+h1{font-size:clamp(28px,3.1vw,43px);letter-spacing:-.07em;line-height:1.25;margin:0}
+nav{display:flex;gap:5px;flex-wrap:wrap}
+button{border-radius:5px;border:1px solid #c8c1ba;color:#252320;padding:8px 13px;font:600 14px 'Malgun Gothic';background:transparent;cursor:pointer}
+button[aria-pressed=true],button:hover{background:#242320;color:#fff;border-color:#242320}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
+article{background:#fffefa;border-radius:12px;border:1px solid #ddd7cf;overflow:hidden}
+.project{display:flex;font:bold 22px Arial;letter-spacing:-.02em;justify-content:space-between;align-items:center;padding:18px 21px}
+small{font-weight:600;color:#854212;background:#ffeed5;padding:3px 9px;border-radius:15px}
+.plate{aspect-ratio:1.23;background:#34404d;display:grid;place-items:center;position:relative;color:white}
+.plate a:not([hidden]){display:block;position:absolute;inset:0;cursor:zoom-in}
+.plate img{display:block;width:100%;height:100%;object-fit:contain}
+.body{padding:20px 22px 15px}
+h2{font-size:23px;line-height:1.2;letter-spacing:-.05em;margin:0}
+p{font-size:15px;margin:14px 0}.metric{margin:6px 0;font-variant-numeric:tabular-nums}
+summary{font-size:14px;font-weight:bold;cursor:pointer;padding:12px 0}
+details{border-top:1px solid #e6e2da;font-size:14px}ul{padding-left:20px}
+.links{display:flex;flex-wrap:wrap;gap:12px}a{font-size:14px;color:#215678;text-underline-offset:3px}
+footer{margin-top:26px;border-top:1px solid #c7bfb5;padding:16px 0 26px}
+dialog{background:#17232e;border:0;padding:0;max-width:95vw;max-height:95vh;border-radius:8px}dialog img{max-width:94vw;max-height:90vh;display:block}dialog button{position:absolute;top:10px;right:10px;background:white}
+dialog::backdrop{background:#111c}
+@media(max-width:930px){section{grid-template-columns:repeat(2,minmax(0,1fr))}header span{font-size:11px}}
+@media(max-width:660px){section{grid-template-columns:1fr}header span{display:none}.intro{padding:19px 0 14px}button{font-size:13px;padding:8px}article{border-radius:8px}}
+</style></head>
+<body><header><div class="logo"><i></i>DuDu Art Studio</div><span>01 &nbsp; / &nbsp; ASSET REVIEW</span></header>
+<main><div class="intro"><h1>제작 시안 비교</h1><nav aria-label="비교 화면"><!--buttons--></nav></div>
+<section><!--cards--></section></main>
+<footer>이미지를 눌러 확대할 수 있습니다. 기준광과 약한 주광은 동일한 정적 모델에서 주광 세기만 달리한 화면입니다. 기술 검증, 작품 채택, 게임 적용은 각각 별도로 확인합니다.</footer>
+<dialog aria-label="확대 화면"><img alt=""><button type="button">닫기</button></dialog>
+<script>
+const plates=document.querySelectorAll('.plate'), buttons=document.querySelectorAll('nav button');
+buttons.forEach(btn=>btn.onclick=()=>{
+ buttons.forEach(b=>b.setAttribute('aria-pressed',b===btn));
+ plates.forEach(p=>{
+  const shots=p.querySelectorAll('a');
+  shots.forEach(a=>a.hidden=a.dataset.view!==btn.textContent);
+  p.querySelector('span').hidden=!!p.querySelector('a:not([hidden])');
+ });
+});
+const modal=document.querySelector('dialog');
+modal.querySelector('button').onclick=()=>modal.close();
+document.querySelectorAll('.plate a').forEach(a=>a.onclick=e=>{
+ e.preventDefault();
+ const img=modal.querySelector('img');img.src=a.href;img.alt=a.querySelector('img').alt;modal.showModal();
+});
+</script></body></html>

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "static-bake-uv",
+    "version": 1,
+    "status": "active",
+    "category": "technical",
+    "department": "technical",
+    "kinds": ["prop", "radio"],
+    "exclude": ["ui"],
+    "condition": "정적 소품을 한 장의 UV에 베이크할 때",
+    "method": "베이크한 UV에서 겹친 면과 면적이 무너진 삼각형이 각각 0개인지 확인한다.",
+    "exception": "외부 작업을 제출만 했다면 이 검사는 미확인이다. UI 원본에는 적용하지 않는다.",
+    "proof": "제작 결과 checks.uv_overlap과 checks.uv_collapsed를 검사한다. 둘 중 하나라도 없으면 통과로 보지 않는다."
+  }
+]

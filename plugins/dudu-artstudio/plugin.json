@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "dudu-artstudio",
+  "version": "1.0.0",
+  "description": "게임 프로젝트의 미술 방향과 검토 조건을 확인하고 로컬 제작 명세를 고정합니다.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "DuDuArtStudio",
+        "shortDescription": "게임 아트 제작과 프로필 검토",
+        "category": "Developer Tools",
+        "defaultPrompt": "현재 게임의 아트 프로필과 소품 제작 기준을 확인해 줘."
+      }
+    }
+  }
+}
