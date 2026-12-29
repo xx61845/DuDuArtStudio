@@ -1,6 +1,14 @@
 # DuDuArtStudio 2.0.0 검증 기록
 
-**2026-12-29 · 로컬 후보판**　사용자가 [리뉴얼 계획](research/Art-Production-Renewal-Plan.md) 구현을 요청했다. 개발 원본은 `%USERPROFILE%\Desktop\DuDuArtStudio`이다. 시작점은 1.1.0의 `6db7f52`이다. [명세](SPEC.md) · [제작·검수 가이드](Renewal.md) · [판본 전환](../PLUGIN.md)
+**2026-12-29 · 이 PC에 2.0.0 설치 및 활성화**　사용자가 [리뉴얼 계획](research/Art-Production-Renewal-Plan.md) 구현을 요청했다. 개발 원본은 `%USERPROFILE%\Desktop\DuDuArtStudio`이다. 시작점은 1.1.0의 `6db7f52`이다. [명세](SPEC.md) · [제작·검수 가이드](Renewal.md) · [판본 전환](../PLUGIN.md)
+
+## 운영 설치 확인
+
+격리 검증 후 사용자가 운영 설치 갱신을 요청했다. 당시 Codex 목록에는 2.0.0이 표시됐지만 전용 실행 환경이 없어 캐시의 스크립트가 `--version`에서 중단됐다. 캐시의 SKILL.md는 1.1.0과 동일했다.
+
+- 로컬 커밋 `9da0234`에서 검증한 wheel로 `install.ps1 -RegisterPlugin`을 실행했다. 전용 환경은 `%LOCALAPPDATA%\DuDuArtStudio\2.0.0\Scripts`, 등록 경로는 `%USERPROFILE%\.codex\plugins\cache\dudu-art-tools\dudu-artstudio\2.0.0`이다.
+- 등록 상태 enabled, 실행 버전 2.0.0, wheel 파일 35개와 스킬·매니페스트·실행 스크립트 일치, pip check를 확인했다. 운영 설치본으로 별도 합성 DB에서 56개 시험을 통과했다. 캐시의 실행기로 모의 프로젝트 1.0.0·1.1.0·2.0.0의 정식 명세 발급을 각각 대조했다. 아래 실험 폴더의 `operating-install.log`, `operating-tests.log`를 참조한다.
+- 게임의 지정판과 1.1.0의 자동 진단 정책은 유지했다. 2.0.0의 자동 진단 적용은 기본 off다. 외부 전송과 원격 배포는 하지 않았다. [다중 PC 피드백 연구안](research/Multi-PC-Feedback-RD.md)은 미구현 설계로 보존한다. 다음 단계는 채택할 게임 사본에서 실제 입력과 자동화 호출을 대조하는 것이다.
 
 **판정**　수정에서 유지한 판단과 실제로 제작기에 반영된 조건, 미확인 사항을 구별할 수 있다. Codex가 직접 설정한 기준과 증거를 추적한다. 작품의 미술적 적합성, 사람의 기준작 승인, 엔진 검증은 별도다. 이번 변경으로 모델 자체의 판단력이 향상됐다고 볼 수 없다.
 
@@ -41,7 +49,7 @@ $env:DUDU_ORIGIN = 'synthetic'
 & $python -I -m pip check
 ~~~
 
-실제 게임 설정, 미술 승인, Unreal 임포트와 플레이, 다른 물리 PC 간 전송, 운영 설치와 원격 배포는 진행하지 않았다. 출시 전에는 허가된 게임 사본에서 실제 권리와 입력, 프로젝트 도구 계약을 검토한다. 다중 PC 피드백·새 대상 ID·공통 미술 점수·자동 승인·유료 호출은 이번 판의 개발 범위에서 제외했다.
+실제 게임 설정, 미술 승인, Unreal 임포트와 플레이, 다른 물리 PC 간 전송과 원격 배포는 진행하지 않았다. 게임에 적용하기 전에 허가된 사본에서 실제 권리와 입력, 프로젝트 도구 계약을 검토한다. 다중 PC 피드백·새 대상 ID·공통 미술 점수·자동 승인·유료 호출은 이번 판의 개발 범위에서 제외했다.
 
 ---
 
