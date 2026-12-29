@@ -4,6 +4,7 @@ import os
 import sqlite3
 
 from . import feedback, jobs, profile_report
+from .orders import digest
 from .project import local
 from .workspace import HOME
 
@@ -29,7 +30,7 @@ def _evidence():
         with closing(feedback.connect()) as db:
             for key, version, operation, outcome in db.execute("""
                     SELECT job_key, studio_version, operation, outcome FROM events
-                    WHERE origin=? AND job_key IS NOT NULL AND outcome IN ('success','partial')
+                    WHERE origin=? AND surface!='agent' AND job_key IS NOT NULL AND outcome IN ('success','partial')
                     AND operation IN ('plan','make','build','submit','produce','review')""", (origin,)):
                 receipts.setdefault((key, version), set()).add(operation)
                 if outcome == "partial":
@@ -37,6 +38,23 @@ def _evidence():
     except (OSError, ValueError, sqlite3.Error):
         return "unavailable", {}
     return "available", receipts
+
+
+def _reviews(inventory):
+    decisions = {"revise": 0, "approved": 0}
+    for job in inventory:
+        if job["status"] in decisions:
+            decisions[job["status"]] += 1
+    revised = {j["id"]: j for j in inventory if j["status"] == "revise"}
+    children = {}
+    for job in inventory:
+        parent = revised.get(job.get("parent"))
+        if (parent and job.get("parent_review_sha256") == digest(parent["review"])
+                and all(parent[k] == job[k] for k in ("module", "asset", "kind", "scene"))):
+            children.setdefault(parent["id"], []).append(job["status"])
+    states = [state for jobs in children.values() for state in jobs]
+    return dict(**decisions, with_revision=len(children), without_revision=len(revised)-len(children),
+                revision_status={state: states.count(state) for state in sorted(set(states))})
 
 
 def audit(root):
@@ -83,4 +101,5 @@ def audit(root):
         errors.append("collection_gap")
     if events["partial"]:
         errors.append("partial_events")
-    return dict(report_status=page, profile_errors=len(data["errors"]), jobs=counts, events=events, errors=errors)
+    return dict(report_status=page, profile_errors=len(data["errors"]), jobs=counts, events=events,
+                reviews=_reviews(inventory), errors=errors)

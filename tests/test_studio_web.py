@@ -1,5 +1,6 @@
 """Exercise Studio's HTTP boundary against disposable workspaces."""
 from io import BytesIO
+import json
 from pathlib import Path
 import re
 from unittest.mock import patch
@@ -53,6 +54,21 @@ class StudioWebTests(unittest.TestCase):
                 self.rejected(self.client.post("/api/plan", headers={name: value}, json=data))
         self.rejected(self.client.post("/api/plan", json=dict(data, knobs=3)))
         self.assertEqual(self.client.get("/api/jobs").json(), [])
+
+    def test_research_editor_matches_structured_api_and_rejects_duplicate_fields(self):
+        study = dict(target="night", selection="shader", fit="compatible", cost="one pass", gap="glare",
+                     apply="less gloss", comparison={"unavailable":"no reference"},
+                     sources=[dict(type="internal", url="https://example.org/ref", use="lighting", rights="view")])
+        self.order.update(requirements=dict(research=study, checks=["lighting"]))
+        expected = self.preview()
+        text = json.dumps(study)
+        for bad in (text[:-1], text.replace('"type":', '"type":"official","type":')):
+            self.order["requirements"]["research"] = bad
+            self.rejected(self.client.post("/api/brief", json=self.order))
+        self.order["requirements"]["research"] = text
+        self.assertEqual(self.preview(), expected)
+        data = self.client.post("/api/plan", json=dict(self.order, digest=expected["digest"])).json()
+        self.assertEqual(jobs.load_order(jobs.job_path(self.root, data["id"])), expected["brief"])
 
     def test_submission_review_and_download_integrity(self):
         data = dict(self.order, digest=self.preview()["digest"])

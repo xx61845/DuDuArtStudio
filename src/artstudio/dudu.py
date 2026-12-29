@@ -64,8 +64,8 @@ def research(root,term,module,*,shared_only=False,kind=None,scene=None):
 
 class Once(argparse.Action):
     def __call__(self,parser,namespace,values,option_string=None):
-        if hasattr(namespace,self.dest):
-            parser.error(f"{option_string} 중복 입력입니다. 복수 촬영은 --requirements에 지정하세요.")
+        if getattr(namespace,self.dest,None) is not None:
+            parser.error(f"{option_string} 중복 입력입니다.")
         setattr(namespace,self.dest,values)
 
 
@@ -75,7 +75,7 @@ def parser():
     p.add_argument("--version",action="version",version=__version__)
     sub=p.add_subparsers(dest="cmd",required=True)
     knowledge.commands(sub)
-    feedback.commands(sub)
+    feedback.commands(sub, once=Once)
     improve.commands(sub)
     exchange.commands(sub)
     sub.add_parser("audit",help="설명서와 작업 기록의 수집 누락을 읽기 전용으로 확인")

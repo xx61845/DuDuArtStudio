@@ -136,6 +136,15 @@ const preserveNames={parts:'부품 분리',pivot:'피벗',materials:'재질 슬�
 const externalOnly=b=>!!b.requirements?.preserve?.length;
 const captureName=c=>[c.role,c.view,c.environment,c.state,c.lens_mm&&c.lens_mm+'mm'].filter(Boolean).join(' · ');
 const alerts=warnings=>warnings?.length?'<div class="notice">'+items(warnings)+'</div>':'';
+function researchInfo(study,title='자료 선택 근거'){
+ if(!study)return '';
+ const types={official:'공식 자료',third_party:'제삼자 자료',internal:'내부 자료'};
+ const choice={model:'모델',material:'재질',shader:'셰이더'}[study.selection],c=study.comparison;
+ return fold(title+' · '+choice+' · '+study.target,
+  study.sources.map(s=>row(types[s.type],s.url||s.file)+row('용도',s.use)+row('사용 범위',s.rights)).join('')+
+  row('입력 적합성',study.fit)+row('보완 비용',study.cost)+row('차이',study.gap)+row('반영 계획',study.apply)+
+  (c.unavailable?row('미비교 사유',c.unavailable):row('기준 화면',c.reference)+row('후보 화면',c.candidate)+row('공통 조건',c.conditions)));
+}
 function parameters(b){
  const r=b.radio,q=b.requirements;
  return row('참고 구도',b.view||'미지정')+
@@ -143,6 +152,7 @@ function parameters(b){
  (externalOnly(b)?row('FBX 필수 보존',q.preserve.map(k=>preserveNames[k]).join(' · ')):'')+
  (q?.captures?.length?'<b>필수 촬영</b>'+items(q.captures.map(captureName)):'')+
  (q?.checks?.length?'<b>직접 확인할 조건</b>'+items(q.checks):'')+
+ researchInfo(q?.research)+
  (b.request?'<div class="note"><b>추가 지시 · 자동 적용 안 됨</b><p>'+esc(b.request)+'</p></div>':'');
 }
 function prompt(b){
@@ -204,7 +214,7 @@ function reviewInfo(j){
  const before=group().find(x=>x.id===j.parent)?.design;
  let html='';
  if(c){
-  html+='<h3>제작 결과</h3>'+verification(j.verification);
+  html+='<h3>제작 결과</h3>'+researchInfo(b.requirements?.research)+verification(j.verification);
   if(d){
    const change=(key)=>before&&before[key]!==d[key]?before[key]+' → '+d[key]+'개':d[key]+'개';
    html+=row('다이얼',change('knobs'))+row('편집 부품',change('parts'));
@@ -336,12 +346,15 @@ function changes(c){
  function fmt(k,x){
   if(!x)return '없음';
   if(k==='radio')return forms[x.form]+' · 다이얼 '+x.knobs+'개 · '+x.body+' / '+x.accent;
-  if(k==='requirements')return [...(x.preserve||[]).map(f=>preserveNames[f]),...(x.captures||[]).map(captureName),...(x.checks||[])].join(', ')||'없음';
+  if(k==='requirements')return [...(x.preserve||[]).map(f=>preserveNames[f]),...(x.captures||[]).map(captureName),...(x.checks||[]),x.research?.target].filter(Boolean).join(', ')||'없음';
   return Array.isArray(x)?x.join(', '):x;
  }
- const values=Object.entries(c.values).map(([k,pair])=>row(names[k]||k,pair.map(x=>fmt(k,x)).join(' → '))).join('');
+ const values=Object.entries(c.values).map(([k,pair])=>{
+  const [before,after]=pair.map(x=>fmt(k,x));
+  return row(names[k]||k,before===after?'세부 내용 변경':before+' → '+after);
+ }).join('');
  const refs=[['added','추가'],['removed','제거'],['changed','내용 변경']].map(([k,title])=>c[k].length?row('자료 '+title,c[k].join(', ')):'').join('');
- return '<div class="note"><b>이전 작업과 달라진 점</b>'+(values+refs||'<p>없음</p>')+'</div>';
+ return '<div class="note"><b>이전 작업과 달라진 점</b>'+(values+refs||'<p>없음</p>')+researchInfo(c.values.requirements?.[0]?.research,'이전 자료 선택 근거')+'</div>';
 }
 const fields={role:'자료 용도',view:'구도',environment:'환경',state:'상태'};
 function captureFields(c={},required=false){
@@ -384,9 +397,20 @@ function editor(parent,initial){
  ${Object.entries(preserveNames).map(([k,v])=>'<label><input type="checkbox" value="'+k+'" '+(q.preserve?.includes(k)?'checked':'')+'>'+v+'</label>').join('')}
  </div></div>
  <div id="checks"></div>${act('add-check','직접 검토할 조건 추가','outline','plus')}</details>
+ <details ${q.research?'open':''}><summary>자료 선택 근거 · 선택 사항</summary>
+ <p>시각 목표에 맞춰 모델·재질·셰이더를 고를 때만 작성하세요. 비워 두면 이번 의뢰에서 제외합니다.</p>
+ <label>research 항목의 JSON 객체<textarea id="research" rows="10" spellcheck="false" aria-describedby="researchHelp"></textarea></label>
+ <p class="fine" id="researchHelp">selection은 model, material, shader 중 하나입니다. 출처마다 유형(official, third_party, internal)과 HTTPS 주소(url) 또는 게임 내 상대 경로(file)를 적으세요. 비교 화면이 있으면 comparison에 reference와 candidate의 PNG 경로, 공통 조건인 conditions를 적으세요.</p>
+ <details><summary>비교 화면이 없을 때의 작성 예시</summary><pre class="note" id="researchExample"></pre></details>
+ </details>
  <label>작업자에게 남길 지시 <small>선택 사항</small><textarea id="note" maxlength="4000" placeholder="유지할 부분이나 별도로 검토할 점을 적어 주세요.">${esc(draft.request||'')}</textarea></label>
  <p class="fine">추가 지시는 작업자가 직접 확인합니다. 자동 제작에는 구조화된 설정만 적용됩니다.</p>
  <button class="primary wide" type="submit">의뢰서 확인 ${icon('arrow')}</button></form>`);
+ $('research').value=q.research?JSON.stringify(q.research,null,2):'';
+ $('researchExample').textContent=JSON.stringify({target:'야간 표면 반사',selection:'shader',
+  sources:[{type:'official',url:'https://example.org/study',use:'반사 범위 참고',rights:'열람 전용'}],
+  fit:'기존 입력과 호환',cost:'노멀 분리 작업',gap:'정면 반사가 약함',apply:'물막의 노멀 강도를 별도 조절',
+  comparison:{unavailable:'같은 광원 촬영본 없음'}},null,2);
  function recipe(n){
   const k=$('kind').value,p=catalog.modules.find(x=>x.id===$('projectInput').value),r=p.radio;
   $('preserve').hidden=!['prop','radio'].includes(k);
@@ -440,6 +464,7 @@ function editor(parent,initial){
   }
   if($('captures').childElementCount||q.captures?.length===0)requirements.captures=Array.from($('captures').children,fieldValues);
   if($('checks').childElementCount||q.checks?.length===0)requirements.checks=Array.from($('checks').querySelectorAll('textarea'),x=>x.value);
+  if($('research').value.trim())requirements.research=$('research').value.trim();
   const data={module:$('projectInput').value,asset:$('asset').value.trim(),scene:$('scene').value,view:$('view').value,kind:$('kind').value,request:$('note').value,requirements};
   if($('knobs'))data.knobs=Number($('knobs').value)||null;
   if(parent)data[$('relation').value]=parent.id;
@@ -452,7 +477,7 @@ function editor(parent,initial){
    fold('참고 파일 '+Object.keys(b.inputs).length+'개',items(Object.keys(b.inputs)))+context(b)+
    '<p class="fine">'+(canMake?'바로 제작하면 Blender가 이 PC에서 실행됩니다.':'저장 후 원본과 제작자, 사용 권한을 확인합니다.')+' 승인이나 게임 반영은 실행하지 않습니다.</p>'+
    '<div class="formactions">'+act('edit','뒤로','outline')+act('save',canMake?'저장만':'의뢰서 저장','outline')+(canMake?act('make','저장 후 제작','primary','cube'):'')+'</div></div>');
-   $('form').querySelector('[data-act=edit]').onclick=()=>editor(parent,data);
+   $('form').querySelector('[data-act=edit]').onclick=()=>editor(parent,{...data,requirements:b.requirements});
    for(const button of $('form').querySelectorAll('[data-act=save],[data-act=make]')){
     button.onclick=()=>guarded(button,async()=>{
      const result=await api('plan',{...data,digest});
@@ -506,7 +531,7 @@ function review(){
  const j=job;
  dialog('검토 기록',`<form id="review">
  <div><b>${esc(j.module)} · ${esc(title(j))}</b><p>${esc(j.id)}</p></div>
- ${verification(j.verification)}
+ ${researchInfo(j.brief.requirements?.research)}${verification(j.verification)}
  <label>결정<select id="choice" required><option value="">선택하세요</option><option value="revise">수정 요청</option><option value="approved">스튜디오 기준작으로 채택</option></select></label>
  <label>검토자<input required id="reviewer" maxlength="100"></label>
  <label>이유와 적용 범위<textarea required id="reason" maxlength="3000"></textarea></label>

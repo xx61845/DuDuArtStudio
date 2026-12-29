@@ -205,6 +205,8 @@ def snapshot(root,key):
                created=header["created"],parent=order.get("parent"),
                scene=order["scene"], status="planned",path=str(folder),engine_approved=False)
     state.update(warnings=order.get("warnings",[]),based_on=order.get("based_on"))
+    if state["parent"] and "basis" in order:
+        state["parent_review_sha256"] = order["basis"]["review"]
     path=local(folder,"result.json")
     if not path.exists():
         if (folder/"started.txt").exists():

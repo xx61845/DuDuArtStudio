@@ -1,6 +1,6 @@
-# DuDuArtStudio 2.0
+# DuDuArtStudio 2.1
 
-**[2.0 제작·검수 가이드](docs/Renewal.md)**　수정 의뢰의 확인 규칙이 바뀌었다. 1.x 게임은 기존 버전을 유지하고 새 게임 사본에서 먼저 확인한다. Studio에서 구도·지시 변경표와 실제 비교 쌍, 미충족·미검증 항목을 볼 수 있다.
+**[실사용 피드백](docs/Feedback.md) · [제작·검수](docs/Renewal.md)**　수동 우회가 필요했다면 신고 ID로 원인과 재확인을 추적한다. 2.1.0을 채택한 게임은 교훈을 프로필 밖에서도 대조하고, 모델·재질·셰이더를 선택한 근거를 Studio에서 확인한다. 게임의 지정판은 설치와 별도로 관리한다.
 
 게임 프로젝트에서 Codex와 함께 미술 방향을 관리하고 의뢰서를 확정한다. 편집 가능한 라디오 시안 생성, 기존 정적 소품 가공, 외부 원본과 검수 자료 등록, 작업 비교를 지원한다. 사람은 프로필 설명서를 열어 어떤 제작 기준이 적용되는지 확인할 수 있다.
 
@@ -49,10 +49,10 @@
 
 ## CLI로 직접 확인하기
 
-설치 후 게임 루트에서 실행한다. `init`은 최초 한 번만 필요하다. 하위 폴더에서 기존 설정을 찾을 수 있다. 명시할 때는 명령 앞에 `--workspace <게임루트>`를 넣는다. 아래는 2.0.0을 직접 호출하는 예시다. 플러그인은 프로젝트가 채택한 버전을 확인해 선택한다.
+설치 후 게임 루트에서 실행한다. `init`은 최초 한 번만 필요하다. 하위 폴더에서 기존 설정을 찾을 수 있다. 명시할 때는 명령 앞에 `--workspace <게임루트>`를 넣는다. 아래는 2.1.0을 직접 호출하는 예시다. 플러그인은 프로젝트가 채택한 버전을 확인해 선택한다.
 
 ~~~powershell
-$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.0.0\Scripts\dudu.exe"
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.1.0\Scripts\dudu.exe"
 & $dudu init Sample --profile Main
 & $dudu doctor
 & $dudu brief Compass --kind ui --preview

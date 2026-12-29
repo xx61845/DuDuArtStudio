@@ -41,6 +41,13 @@ def new_brief(root, data):
     check(isinstance(data, dict) and "asset" in data and not set(data).difference(
         {"module","kind","asset","scene","view","request","knobs","parent","based_on","requirements","digest"}),
         "의뢰 필드를 확인하세요.")
+    requirements = data.get("requirements")
+    if isinstance(requirements, dict) and isinstance(requirements.get("research"), str):
+        # Parse editor text here so duplicate JSON keys cannot disappear in the browser.
+        try:
+            requirements["research"] = parse(requirements["research"], "research")
+        except (ValueError, RecursionError) as exc:
+            raise ValueError(f"자료 선택 근거의 JSON 형식을 확인하세요. {exc}") from exc
     brief = orders.brief(root,**{k:v for k,v in data.items() if k!="digest"})
     return brief, orders.digest(brief)
 

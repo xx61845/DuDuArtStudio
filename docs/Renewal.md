@@ -1,13 +1,41 @@
-# DuDuArtStudio 2.0.0 · 의뢰에서 검수까지
+# DuDuArtStudio 2.1.0 · 의뢰에서 검수까지
 
 **변경된 호출 규칙**　수정 시 `brief`와 `plan` 양쪽에 같은 부모 ID를 지정한다. 1.x에서 부모 없이 발급한 지문은 재사용할 수 없다. 프로젝트와 프로필의 schema 1, 이전 작업과 승인 원문은 유지한다. [이관 및 복귀](../PLUGIN.md) · [설계 근거](research/Art-Production-Renewal-Plan.md) · [검증 범위](STATE.md)
+
+## 시각 기준에 맞는 자료를 선택할 때
+
+모델·재질·셰이더를 처음 고르거나 근거가 바뀌었을 때, 제작에 앞서 출처를 구별하고 사용 범위와 입력 적합성, 보완 비용, 목표와의 차이를 확인한다. `research 검색어`는 등록 자료만 찾는다. 필요한 원문과 판단은 작업자가 확인한다. 단순 검색, 기술 점검과 기존 작업에는 새 조건을 요구하지 않는다.
+
+2.1.0에서 `--requirements`로 넘기는 JSON에 다음 항목을 넣을 수 있다. Studio의 **자료 선택 근거**에는 research 값인 안쪽 객체만 입력한다. 다른 종류의 촬영·기능 조건이 있다면 그대로 유지한다.
+
+~~~json
+{
+  "research": {
+    "target": "야간에 얇은 물막의 반사 유지",
+    "selection": "shader",
+    "sources": [
+      {"type":"internal","file":"refs/wet.md","use":"반사각 대조","rights":"내부 시안에 한정"}
+    ],
+    "fit": "법선 세기를 따로 입력할 수 있다.",
+    "cost": "물막을 분리하고 측면을 다시 촬영한다.",
+    "gap": "비스듬히 볼 때 반사가 약하다.",
+    "apply": "물막과 바닥의 요철 세기를 분리한다.",
+    "comparison": {"unavailable":"동일 광원에서 찍은 기준 화면이 없다."}
+  }
+}
+~~~
+
+- selection은 model, material, shader 중 하나다. 자료마다 type으로 official, third_party, internal을 구별한다. 위치는 게임 안의 file이나 인증정보 없는 HTTPS url 하나다. 도구는 URL에 접속하지 않는다.
+- 비교할 수 있다면 comparison을 `{"reference":"refs/base.png","candidate":"refs/test.png","conditions":"52mm 정면 · 광원 A · 동일 표시 변환"}`처럼 쓴다. 두 PNG를 해독하고 파일 지문이 다른지 확인한다. 같은 조건인지, 출처와 사용 범위가 적절한지, 제작에 실제로 반영했는지는 직접 확인한다. 미비교 사유는 검토 항목에 남는다.
+- 로컬 자료는 명세 입력 지문에 포함한다. 제작하기 전 자료가 바뀌면 멈춘다. 수정 시 생략하면 유지하고, CLI에서 JSON을 새로 주면 전체를 교체한다. `pack`은 허용한 입력을 `--include`로 지정한 경우에만 함께 보관한다.
+- 진행 상태 하나는 `inspect ID`, 모든 작업의 무결성은 필터 없는 `jobs`로 확인한다. `jobs --asset`은 손상돼 이름을 확인할 수 없는 작업을 놓칠 수 있다. 프로필만 다시 읽을 때는 `modules`로 충분하다. 환경 변경과 최초 진단에는 `doctor`를 사용한다.
 
 ## 1. 무엇을 바꾸는지 먼저 확인한다
 
 예시는 PowerShell 7, 프로젝트 루트, 확정한 프로필, 기존 작업 ID가 준비된 상태를 가정한다. `$id`에는 수정할 작업 ID를 넣는다. Studio 화면에서는 작업을 열고 수정안 만들기를 선택한다. 뒤로 돌아오면 직전 편집 내용이 유지된다.
 
 ~~~powershell
-$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.0.0\Scripts\dudu.exe"
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.1.0\Scripts\dudu.exe"
 $fields = @("Compass", "--parent", $id, "--request", "후면에서 고리 두께 확인")
 $b = & $dudu brief @fields | ConvertFrom-Json
 if ($LASTEXITCODE) { throw $b.reason }
@@ -57,7 +85,7 @@ $b.warnings
 & $dudu inspect $id
 ~~~
 
-원본은 포함한 채 모든 PNG를 해독해 검사한다. 대표 지정이 없으면 증거로 제출한 순서 중 첫 PNG를 사용한다. 외부 파일 등록은 무결성만 확인한다. 이미 제작한 원본에는 같은 파일을 재제작하지 않고 추가 촬영을 연결할 수 있다. 다음 예시의 rear.json에는 r.png 항목만 넣는다. 2.0.0으로 발급한 작업의 편집 원본 지문을 확인한다.
+원본은 포함한 채 모든 PNG를 해독해 검사한다. 대표 지정이 없으면 증거로 제출한 순서 중 첫 PNG를 사용한다. 외부 파일 등록은 무결성만 확인한다. 이미 제작한 원본에는 같은 파일을 재제작하지 않고 추가 촬영을 연결할 수 있다. 다음 예시의 rear.json에는 r.png 항목만 넣는다. 해당 지정판으로 발급한 작업의 편집 원본 지문을 확인한다.
 
 ~~~powershell
 $before = & $dudu inspect $id | ConvertFrom-Json

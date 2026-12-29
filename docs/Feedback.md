@@ -2,6 +2,54 @@
 
 게임에서 아트를 의뢰하던 방식은 유지한다. 게임 AI가 명령을 실행하면 사용 결과가 이 PC에 남고, 작업 중 발견한 기능 누락·수동 우회는 AI가 따로 표시한다. 개발 세션에서는 “DuDuArtStudio의 실사용 피드백을 보고 반복된 문제부터 개선해 줘”라고 요청하면 된다. 다른 게임 세션에서 대화를 복사해 올 필요가 없다.
 
+## 2.1에서 수동 우회 추적하기
+
+`feedback`의 **executions**는 명령 실행만 세고, **reports**는 AI가 남긴 신고를 집계한다. **groups**는 호환성을 위해 두 종류를 함께 보여 주던 원래 형식이다. reports는 출처·판본·공정·증상·누락 항목·우회 방법별로 구분한다. 같은 의뢰의 반복 신고는 reports만 늘고 affected_intents는 그대로다. open_intents는 해결 확인이 없는 신고가 하나라도 있는 의뢰 수다. 행끼리 더하면 의뢰가 중복될 수 있다.
+
+### ① 게임에서 발견한 문제를 남긴다
+
+수집이 켜져 있고 게임을 찾을 수 있을 때, 게임 안에 기존 파일과 겹치지 않는 신고 자료를 준비한다. 아래는 예시다. evidence는 같은 게임에 존재하는 파일의 상대 경로다. 작업이 생겼다면 job에 ID를 넣는다. 해당 작업의 프로필과 명세 지문을 사용한다. job이 없으면 profile 또는 원래의 선택 순서를 쓴다. 비밀·대화·외부 전송용 문구는 넣지 않는다.
+
+~~~json
+{"profile":"Main","expected":"제작사가 배포한 참고 자료 구별","observed":"검색 결과에서 주체를 알기 어려움","evidence":"refs/sources.md"}
+~~~
+
+~~~powershell
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.1.0\Scripts\dudu.exe"
+$env:DUDU_INTENT = [guid]::NewGuid().ToString()  # 새 의뢰에서 한 번
+$case = & $dudu feedback --operation research --note missing_diagnostic --workaround manual_search --topic source_authority --context refs/report.json | ConvertFrom-Json
+if ($LASTEXITCODE -or !$case.recorded) { throw "신고가 기록되지 않았습니다." }
+& $dudu feedback --cases
+& $dudu feedback --case $case.case_id
+~~~
+
+| topic | 확인할 항목 |
+|---|---|
+| profile_rules · view_conditions | 프로필 조건 · 구도 및 촬영 조건 |
+| reference_scope · source_authority | 검색 범위 · 공식 배포 여부 |
+| usage_rights · input_compatibility | 사용 범위 · 입력 호환성 |
+| comparison_conditions · implementation_cost · other | 대조 조건 · 보완 비용 · 그 밖의 항목 |
+
+신고 ID는 사건마다 달라진다. `--cases`는 게임 밖에서도 원문 없는 목록을 보여 준다. 원문은 해당 게임의 `Saved/DuDu/feedback/<신고 ID>/`에 보관한다. Saved를 정리하면 상세 조회가 불가능해질 수 있다. `--context`를 생략하면 기존처럼 게임 밖에서도 신고할 수 있다. 맥락 없는 신고에는 당시 게임을 임의로 연결하지 않는다. 재현했다면 새로 근거를 붙여 신고한다.
+
+### ② 실제로 다시 확인한다
+
+같은 게임에서 새 증거를 남긴 뒤 재확인 자료를 준비한다. 다음 예시에서 lesson과 proposal은 선택 항목이다. 연결할 때는 2.1의 `lesson` 응답 id와 `propose` 응답 proposal_id를 사용한다. 예시 문자열을 실제 값으로 바꾸거나 두 필드를 뺀다.
+
+~~~json
+{"observed":"출처 구분이 여전히 없어 제작사 문서와 대조했다.","evidence":"refs/recheck.md","lesson":"교훈 ID","proposal":"후보 ID"}
+~~~
+
+~~~powershell
+& $dudu feedback --case $case.case_id --recheck persists --context refs/recheck.json
+& $dudu feedback --case $case.case_id
+~~~
+
+- reported는 첫 신고, persists는 재현, inconclusive는 보류, resolved는 해결을 직접 확인했다는 신고자의 기록이다. 동일한 마지막 상태와 내용을 연속 입력하면 거부한다. 재발 시 같은 ID로 새 기록을 추가할 수 있다. 실행 성공이나 제안 작성만으로 상태가 바뀌지 않는다.
+- history의 evidence_status가 matching이면 지문 일치, changed는 증거 변경, unverified는 대조 실패다. 신고 원문 자체의 변경·누락은 오류로 반환한다. 중앙 집계는 게임을 열지 않으므로 마지막 **신고 상태**만 보여 준다. 독립적인 해결 검증은 별도다.
+- 게임을 지정한 상세 신고는 실행기가 처리하는 preview·research 등에 현재판을, 위임한 정식 명령에는 게임 지정판을 표시한다. 맥락 없는 신규 신고는 접수판으로 기록한다. 구판의 잘못된 안내는 해당 판본 CLI 또는 해당 게임의 상세 신고로 남긴다.
+- `improve`의 development_review는 판본별 미해결 실사용 신고를 모은다. 다음 개발자가 재현할 대상이다. pending과 달리 자동 조치 후보에 넣지 않는다. 2.1 게임의 `audit`에서 reviews는 검토 결정과 해당 검토 지문을 담은 직계 수정본만 집계한다. 검토 전에 만든 작업과 별도 의뢰는 제외한다. without_revision은 확인 가능한 수정본이 없다는 뜻이다.
+
 ## 1. 실사용에서 일어나는 일
 
 예를 들어 초안 단계에서 정식 명세가 거부됐다고 하자. 거부 자체는 정상이다. AI가 추가로 판단할 일은 **다음에 어떤 읽기 전용 조회를 안내하면 사용자가 막힌 이유를 확인할 수 있는가**다.
@@ -25,10 +73,10 @@
 
 ## 2. 개발 PC에서 상태 읽기
 
-명령은 게임 폴더 밖에서도 동작한다. `audit`만 1.1.0 또는 2.0.0 프로젝트에서 해당 지정판으로 실행한다.
+전체 집계와 개선 상태는 게임 폴더 밖에서도 조회한다. `audit`은 1.1.0 이상 게임에서 해당 지정판으로 실행한다.
 
 ~~~powershell
-$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.0.0\Scripts\dudu.exe"
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.1.0\Scripts\dudu.exe"
 & $dudu feedback
 & $dudu improve
 & $dudu --workspace $gameRoot audit

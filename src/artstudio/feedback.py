@@ -66,6 +66,11 @@ def connect():
     return db
 
 
+def _mark_gap():
+    with suppress(OSError, ValueError, RuntimeError):
+        Path(str(_path())+".gap").touch()
+
+
 def has_gap(since=0):
     try:
         return Path(str(_path())+".gap").stat().st_mtime >= since
@@ -108,12 +113,15 @@ def record(surface, operation, outcome, reason="ok", *, duration_ms=0, event_id=
                  origin, studio_version, surface, operation, outcome, reason, duration_ms, workaround,
                  job_key(job_id))
         with closing(connect()) as db, db:
-            return bool(db.execute("""INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-                                      ON CONFLICT(event_id) DO NOTHING""", event).rowcount)
+            return _insert(db, event)
     except (OSError, sqlite3.Error, ValueError, TypeError, OverflowError, RuntimeError):
-        with suppress(OSError, ValueError, RuntimeError):
-            Path(str(_path())+".gap").touch()
+        _mark_gap()
         return False
+
+
+def _insert(db, event):
+    return bool(db.execute("""INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                              ON CONFLICT(event_id) DO NOTHING""", event).rowcount)
 
 
 def classify(exc):
@@ -182,24 +190,92 @@ def summary(db):
         FROM events JOIN totals USING (origin,studio_version,operation)
         GROUP BY origin, studio_version, operation, surface, outcome, reason, workaround
         ORDER BY last_seen DESC, origin, studio_version, operation, reason""")
-    return dict(enabled=True, collection_gap=has_gap(), groups=[dict(r) for r in rows])
+    executions = db.execute("""
+        SELECT origin,studio_version,count(*) AS attempts,count(DISTINCT intent_id) AS intents,
+               sum(outcome='success') AS success,sum(outcome='denied') AS denied,
+               sum(outcome='partial') AS partial,sum(outcome='error') AS error,
+               sum(outcome='unknown') AS unknown,sum(duration_ms) AS duration_ms
+        FROM events WHERE surface!='agent' GROUP BY origin,studio_version ORDER BY origin,studio_version""")
+    return dict(enabled=True, collection_gap=has_gap(), executions=[dict(r) for r in executions],
+                reports=reports(db), groups=[dict(r) for r in rows])
 
 
-def commands(sub):
-    sp = sub.add_parser("feedback", help="로컬 사용 결과 조회 또는 우회 작업 기록")
-    sp.add_argument("--operation", choices=sorted(OPERATIONS))
-    sp.add_argument("--note", choices=sorted(NOTES))
-    sp.add_argument("--workaround", choices=sorted(WORKAROUNDS), default="none")
+TOPICS = ("profile_rules", "view_conditions", "reference_scope", "source_authority", "usage_rights",
+          "input_compatibility", "comparison_conditions", "implementation_cost", "other")
+RECHECKS = ("resolved", "persists", "inconclusive")
+
+
+def _records(db):
+    # Older runners insert all 12 event columns positionally. Keep extensions separate.
+    db.execute("""CREATE TABLE IF NOT EXISTS case_records (
+        record_id TEXT PRIMARY KEY, case_id TEXT NOT NULL, created INTEGER NOT NULL,
+        studio_version TEXT NOT NULL, state TEXT NOT NULL, topic TEXT, digest TEXT)""")
+    db.execute("CREATE INDEX IF NOT EXISTS case_order ON case_records(case_id)")
+
+
+_CASES = """
+    SELECT e.event_id AS case_id, e.intent_id, e.origin, e.studio_version, e.operation, e.reason,
+           e.workaround, e.created, first.topic, first.digest IS NOT NULL AS has_context,
+           coalesce(last.state,'reported') AS state, coalesce(last.created,e.created) AS updated
+    FROM events e
+    LEFT JOIN case_records first ON first.record_id=e.event_id
+    LEFT JOIN case_records last ON last.rowid=(
+        SELECT max(rowid) FROM case_records WHERE case_id=e.event_id)
+    WHERE e.surface='agent'"""
+
+
+def reports(db):
+    _records(db)
+    return [dict(r) for r in db.execute(f"""
+        SELECT origin, studio_version, operation, reason, topic, workaround,
+               count(*) AS reports, count(DISTINCT intent_id) AS affected_intents,
+               count(DISTINCT CASE WHEN state!='resolved' THEN intent_id END) AS open_intents,
+               sum(state='reported') AS reported, sum(state='persists') AS persists,
+               sum(state='inconclusive') AS inconclusive, sum(state='resolved') AS resolved,
+               sum(has_context) AS with_context, max(updated) AS last_update
+        FROM ({_CASES}) GROUP BY origin,studio_version,operation,reason,topic,workaround
+        ORDER BY open_intents DESC, last_update DESC""")]
+
+
+def commands(sub, *, once="store"):
+    sp = sub.add_parser("feedback", allow_abbrev=False, help="로컬 사용 결과 조회 또는 우회 작업 기록")
+    group = sp.add_mutually_exclusive_group()
+    group.add_argument("--note", action=once, choices=sorted(NOTES))
+    group.add_argument("--cases", action="store_true", help="원문 없는 신고 목록")
+    group.add_argument("--case", action=once, metavar="ID", help="게임 안에서 신고 원문과 재확인 이력 대조")
+    sp.add_argument("--operation", action=once, choices=sorted(OPERATIONS))
+    sp.add_argument("--workaround", action=once, choices=sorted(WORKAROUNDS))
+    sp.add_argument("--topic", action=once, choices=TOPICS, help="미리보기나 검색에서 부족했던 항목")
+    sp.add_argument("--context", action=once, help="게임 안의 신고 또는 재확인 JSON 상대 경로")
+    sp.add_argument("--recheck", action=once, choices=RECHECKS, help="--case와 --context로 재확인 결과 추가")
 
 
 def execute(a):
     if os.environ.get("DUDU_FEEDBACK") == "off":
         return dict(enabled=False)
-    if a.note:
-        check(a.operation, "Provide --operation with --note")
-        check(record("agent", a.operation, "partial", a.note, workaround=a.workaround),
-              "Feedback not recorded")
-        return dict(enabled=True, recorded=True)
-    check(not a.operation and a.workaround == "none", "Provide --note to record feedback")
+    try:
+        return _execute(a)
+    except sqlite3.Error:
+        if a.note or a.recheck:
+            _mark_gap()
+        raise
+
+
+def _execute(a):
+    a.workaround = a.workaround or "none"
+    check(a.note or (a.operation is None and a.topic is None and a.workaround == "none"),
+          "Provide --note to record feedback")
+    check(a.recheck is None or (a.case and a.context), "재확인에는 --case와 --context가 필요합니다.")
+    check(a.context is None or (a.context and (a.note or a.recheck)), "신고 또는 재확인 자료를 확인하세요.")
     with closing(connect()) as db:
-        return summary(db)
+        if not (a.note or a.cases or a.case is not None):
+            return summary(db)
+        _records(db)
+        if a.cases:
+            return dict(enabled=True, cases=[dict(r) for r in db.execute(_CASES+" ORDER BY e.rowid DESC")])
+        from . import cases
+        if a.note:
+            check(a.operation in OPERATIONS and a.note in NOTES and a.workaround in WORKAROUNDS
+                  and (a.topic is None or a.topic in TOPICS), "Provide --operation with --note")
+            return cases.report(db, a)
+        return cases.history(db, a)

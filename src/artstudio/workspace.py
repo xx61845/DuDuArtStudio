@@ -7,6 +7,7 @@ from . import __version__
 from .project import LIBRARY, check, identifier, local, read, save
 
 HOME = "DuDuArtStudioProfile"
+PLUGIN_OPERATIONS = {"init", "doctor", "modules", "feedback", "improve", "sync", "research", "preview", "launch"}
 
 
 def boundary(root):
@@ -25,6 +26,14 @@ def discover(start):
         if boundary(root):
             break
     raise ValueError("게임 프로필이 없습니다. 게임 루트에서 dudu init PROJECT_ID 로 초기화하세요.")
+
+
+def owned(root, name):
+    """Check the nearest existing directory before creating or reading project records."""
+    path = local(root, name)
+    base = path if path.is_dir() else next(p for p in path.parents if p.exists())
+    check(discover(base) == root, "다른 게임의 경로입니다.")
+    return path
 
 
 def verify_root(root, project_id):
@@ -57,7 +66,7 @@ def require_version(root):
 
 def readable(root):
     data=settings(root)
-    check(data["studio_version"] in ("1.0.0","1.1.0",__version__), "지원되는 버전의 작업을 선택하세요.")
+    check(data["studio_version"] in ("1.0.0","1.1.0","2.0.0",__version__), "지원되는 버전의 작업을 선택하세요.")
     return data
 
 

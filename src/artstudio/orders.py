@@ -5,9 +5,9 @@ import re
 from urllib.parse import urlsplit
 
 from .project import LIBRARY, check, identifier, local, read, sha
-from .evidence import IDENTITY, identity
+from .evidence import IDENTITY, identity, register
 from . import __version__, knowledge
-from .workspace import HOME, settings, require_version, readable
+from .workspace import HOME, owned, settings, require_version, readable
 
 ROUTES = {
     "concept": "concept",
@@ -228,8 +228,33 @@ PRESERVE = {"parts","pivot","materials","uv","animation","sockets","collision","
 _UNSET = object()
 
 
+def research_files(study):
+    fields = {"target","selection","fit","cost","gap","apply"}
+    check(isinstance(study,dict) and study.keys()==fields | {"sources","comparison"}
+          and all(words(study[k]) for k in fields) and study["selection"] in ("model","material","shader"),
+          "자료 선택에는 target, selection, fit, cost, gap, apply, sources, comparison이 필요합니다.")
+    check(isinstance(study["sources"],list) and study["sources"], "선택 근거가 된 출처를 기록하세요.")
+    files = []
+    for source in study["sources"]:
+        check(isinstance(source,dict) and source.keys() in ({"type","use","rights","url"},{"type","use","rights","file"})
+              and all(words(v) for v in source.values()) and source["type"] in ("official","third_party","internal"),
+              "출처마다 type, use, rights 및 url 또는 file을 지정하세요.")
+        if "url" in source:
+            url = urlsplit(source["url"])
+            check(url.scheme=="https" and url.hostname and url.username is None, "인증 정보 없는 HTTPS 주소가 필요합니다.")
+        else:
+            files.append(source["file"])
+    comparison = study["comparison"]
+    check(isinstance(comparison,dict) and all(words(v) for v in comparison.values())
+          and comparison.keys() in ({"unavailable"},{"reference","candidate","conditions"}),
+          "비교 화면 두 장과 공통 조건 또는 미비교 사유를 지정하세요.")
+    pair = [] if "unavailable" in comparison else [comparison["reference"],comparison["candidate"]]
+    check(all(name.lower().endswith(".png") for name in pair), "비교 화면은 PNG로 지정하세요.")
+    return files + pair, pair
+
+
 def validate_requirements(data, stage, kind):
-    check(isinstance(data, dict) and data.keys() <= {"preserve","captures","checks"}, "requirements 필드를 확인하세요.")
+    check(isinstance(data, dict) and data.keys() <= {"preserve","captures","checks","research"}, "requirements 필드를 확인하세요.")
     for key in ("preserve","checks"):
         values = data.get(key,[])
         check(values == [] or lines(values) and len(values)==len(set(values)), key+" 항목을 확인하세요.")
@@ -249,11 +274,17 @@ def validate_requirements(data, stage, kind):
             check(type(mm) in (int,float) and 0 < mm < float("inf"), "렌즈 초점거리를 확인하세요.")
         check(key not in seen, "중복 촬영 조건입니다.")
         seen.add(key)
+    return research_files(data["research"]) if "research" in data else ([],[])
 
 
 def warnings(order):
     result = []
     req = order.get("requirements",{})
+    if "research" in req:
+        comparison = req["research"]["comparison"]
+        if "unavailable" in comparison:
+            result.append("화면 미비교 · "+comparison["unavailable"])
+        result.append("출처·사용 범위와 실제 반영 결과, 동일 조건에서의 시각적 차이는 직접 확인하세요.")
     if order["kind"] in ("prop","radio"):
         result.append("내장 정적 FBX는 변환 적용·메시 병합·하단 중앙 원점·단일 재질·UV 재생성을 거칩니다. "
                       "독립 회전과 애니메이션은 제외하며 소켓·리깅·충돌·LOD 보존은 확인하지 않습니다.")
@@ -320,7 +351,7 @@ def brief(root, asset, *, module=None, kind=None, scene=None, view=_UNSET, reque
     check(preview or not project["draft"], "초안입니다. 프로필의 방향·권리·조건을 검토한 뒤 draft를 false로 설정하세요.")
     check(scene in project["scenes"], "프로필에 없는 장면입니다. "+scene)
     result, conflicts = resolve(project,asset,kind,scene,view,request,knobs)
-    validate_requirements(requirements,project["scenes"][scene],kind)
+    files, pair = validate_requirements(requirements,project["scenes"][scene],kind)
     result["requirements"] = requirements
     cache = {}
     stamps, errors = scene_inputs(root,project,scene,view,cache)
@@ -328,6 +359,20 @@ def brief(root, asset, *, module=None, kind=None, scene=None, view=_UNSET, reque
         inputs, issues = scene_inputs(root,project,scene,extra,cache)
         stamps.update(inputs)
         errors.extend(e for e in issues if e not in errors)
+    for name in dict.fromkeys(files):
+        try:
+            path = owned(root,name)
+            check(path.is_file() and path.stat().st_nlink==1, "자료 누락 또는 링크입니다. "+name)
+            check(not path.is_relative_to(root/HOME) or path.is_relative_to(root/HOME/project["id"]),
+                  "같은 게임과 프로필의 자료를 지정하세요.")
+            if name not in stamps:
+                stamps[name] = evidence_sha(path)
+            if name in pair:
+                register(root,[name],name)
+        except (ValueError,OSError) as error:
+            errors.append(dict(code="research_unavailable",ref=name,error=str(error)))
+    if pair and all(name in stamps for name in pair):
+        check(stamps[pair[0]]!=stamps[pair[1]], "서로 다른 기준 화면과 후보 화면을 지정하세요.")
     result.update(project_id=cfg["project_id"],studio_version=__version__,inputs=stamps,
                   references=[r for r in project["references"] if applies(r,kind,scene)])
     if not preview:

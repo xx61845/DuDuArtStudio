@@ -34,6 +34,16 @@ def assess(order, result):
     static = checks.get("static",{})
     camera = checks.get("capture",{}).get("camera",{})
     flag("제출 파일 무결성","met","등록한 모든 파일의 지문 일치","result.json")
+    if "research" in req:
+        study = req["research"]
+        comparison = study["comparison"]
+        flag("자료 선택 · "+study["target"],"unverified",
+             "출처와 사용 범위를 검토하고 실제 반영 여부를 확인하세요. "+study["apply"],"brief.json")
+        if "unavailable" in comparison:
+            flag("대표 화면 대조","unverified","미비교 · "+comparison["unavailable"],"brief.json")
+        else:
+            flag("대표 화면 대조","unverified","기록한 조건과 시각적 차이를 확인하세요. "+comparison["conditions"],
+                 comparison["reference"],comparison["candidate"])
     if order.get("view"):
         flag("참고 구도 · "+order["view"],"met","확정 명세에 연결 · 실제 촬영과 별도","brief.json")
     if static:

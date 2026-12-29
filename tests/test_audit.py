@@ -79,6 +79,25 @@ class AuditTests(TestCase):
         (jobs.job_path(self.root, key)/"inputs"/"source.svg").write_text("modified")
         self.assertEqual(self.check()["jobs"]["invalid"], 1)
 
+    def test_only_a_child_issued_against_the_review_is_a_followup(self):
+        key = jobs.plan(self.root, orders.brief(self.root, "PrivateAsset", kind="ui"))["id"]
+        for name in ("source.svg", "preview.txt"):
+            (self.root/name).write_text("test")
+        jobs.produce(self.root, key, source="source.svg", evidence=["preview.txt"],
+                     maker="fixture", rights="fixture", manual=True)
+
+        def child(**link):
+            order = orders.brief(self.root, "PrivateAsset", **link)
+            return jobs.plan(self.root, order, expect=orders.digest(order))["id"]
+
+        child(parent=key)
+        jobs.review(self.root, key, "revise", "fixture", "fixture")
+        child(based_on=key)
+        self.assertEqual(self.check()["reviews"]["without_revision"], 1)
+        child(parent=key)
+        self.assertEqual(self.check()["reviews"], dict(approved=0, revise=1, with_revision=1,
+                                                       without_revision=0, revision_status={"planned": 1}))
+
     def test_pretelemetry_and_unsuccessful_plans(self):
         with mock.patch.object(workspace, "__version__", "1.0.0"), mock.patch.object(orders, "__version__", "1.0.0"), \
                 mock.patch.object(jobs, "__version__", "1.0.0"):

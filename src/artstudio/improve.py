@@ -179,7 +179,9 @@ def _status(db):
         AND control IN ('verified','wrong_action')""",(V,)).fetchall()
     strategy=dict(distinct_cases=len(pairs),agent_first_pass=sum(a=="verified" for a,_ in pairs),
                   local_first_pass=sum(b=="verified" for _,b in pairs),mode="observation_only")
-    return dict(version=V,mode=policy["mode"],pending=_queue(db),trials=experiments,effects=effects,strategy=strategy)
+    review = [r for r in feedback.reports(db) if r["origin"] == "real" and r["open_intents"]]
+    return dict(version=V,mode=policy["mode"],pending=_queue(db),trials=experiments,effects=effects,
+                strategy=strategy,development_review=review)
 
 
 def execute(db,a):

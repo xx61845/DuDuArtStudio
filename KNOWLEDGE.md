@@ -1,5 +1,9 @@
 # 게임에서 배운 방법을 다시 쓰기
 
+**2.1.0**　새 교훈은 프로필 일지에 추가하고 `DuDuArtArchive/lessons/<ID>.json`에 최초 본문과 프로필 지문을 보관한다. `lessons --archive`는 프로젝트 전체, `lessons --archive --profile Main --search 조명`은 지정한 과거 프로필까지 조회한다. 현재 일지와 일치하면 matching, 변경은 changed, 부재는 missing, 열람 실패는 unreadable이다. errors에서 보관본 누락·손상을 확인한다. 일지와 보관본을 모두 지우면 이 방식으로 복구할 수 없다.
+
+기존 일지의 수동 문구와 구판 교훈은 소급 복사하지 않는다. 새 `propose`는 후보 본문과 별도로 `DuDuArtArchive/lessons/proposals/<ID>.json`에 교훈과 후보의 연결 근거를 남긴다. 게임 내부에서만 보존한다. [신고 재확인](docs/Feedback.md)에는 대조 가능한 새 교훈과 해당 후보의 ID를 사용한다. 서버 전송이나 공통 승격은 일어나지 않는다.
+
 게임의 관찰은 `DuDuArtStudioProfile/<프로필>/lessons.md`에 둔다. 다른 게임에 공유할 제안은 별도 파일로 만들고 사람이 검토한다. 이 과정에서 도구는 파일을 외부로 보내거나 작품을 승인하지 않는다.
 
 ## 1. 해당 게임에서 경험을 남긴다

@@ -7,7 +7,7 @@ import sys
 from time import monotonic
 
 from . import __version__, dudu, feedback
-from .workspace import discover, settings
+from .workspace import PLUGIN_OPERATIONS, discover, readable
 from .project import check
 
 
@@ -21,7 +21,7 @@ def main():
             except OSError:
                 pass
     a=dudu.arguments()
-    if a.cmd in ("init","doctor","modules","feedback","improve","sync","research") or getattr(a,"preview",False):
+    if a.cmd in PLUGIN_OPERATIONS or getattr(a,"preview",False):
         return dudu.main(a)
     os.environ.pop("DUDU_GITHUB_TOKEN",None)
     started=monotonic()
@@ -29,9 +29,10 @@ def main():
         base=(a.workspace or Path.cwd()).resolve()
         root=discover(base)
         check(a.workspace is None or base==root,"--workspace에는 게임 루트를 지정하세요.")
-        version=settings(root)["studio_version"]
-        check(version in ("1.0.0","1.1.0",__version__), "지원되는 버전의 작업을 선택하세요.")
+        version=readable(root)["studio_version"]
         if version!=__version__:
+            check(not (a.cmd=="lessons" and a.archive), f"지정판 {version}에서 보관본 조회를 지원하지 않습니다.")
+        if version in ("1.0.0","1.1.0"):
             unsupported = (a.cmd in {"pack","restore","capture"} or hasattr(a,"requirements")
                            or getattr(a,"based_on",None) or (a.cmd=="brief" and a.parent)
                            or any(getattr(a,k,None) for k in ("representative","labels","pair"))
