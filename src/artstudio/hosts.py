@@ -1,4 +1,6 @@
 """Trusted local Blender adapter. No command strings or executables from profiles."""
+from collections import Counter
+from math import isclose
 import os
 from pathlib import Path
 import re
@@ -49,6 +51,45 @@ def invoke(args,folder,env=None):
     return round(time.monotonic()-start,2)
 
 
+def static_summary(report):
+    mesh = report["mesh"]
+    before, after = report["source_objects"], report["fbx_objects"]
+    check(len(before)==mesh["components_input"]>0 and len(after)==1, "Unexpected static object count")
+    output = after[0]
+    check(output["triangles"]==mesh["triangles"] and len(output["material_slots"])==1
+          and output["uv_layers"]==[report["uv"]["layer"]], "Reopened FBX differs from prepared mesh")
+
+    def counts(objects, dimensions):
+        return dict(objects=len(objects), dimensions_cm=dimensions,
+                    material_slots=sum(len(o["material_slots"]) for o in objects),
+                    uv_layers=sum(len(o["uv_layers"]) for o in objects),
+                    boundary_edges=sum(o["boundary_edges"] for o in objects),
+                    orientation=dict(Counter(o["orientation"] for o in objects)))
+
+    shift = mesh["origin_shift_m"]
+    warnings = ["material_slots_replaced", "uv_rebuilt"]
+    if len(before)>1:
+        warnings.append("meshes_merged")
+    if any(not isclose(x+d, y, abs_tol=1e-7) for o in before
+           for x,d,y in zip(o["pivot_m"], shift, output["pivot_m"], strict=True)):
+        warnings.append("pivot_changed")
+    if report["non_static_data"]:
+        warnings.append("non_static_data")
+    # FBX axis conversion introduces float32 roundoff even for an unchanged cuboid.
+    if any(not isclose(x, y, rel_tol=1e-6, abs_tol=1e-6) for x,y in
+           zip(mesh["dimensions_cm"], output["dimensions_cm"], strict=True)):
+        warnings.append("dimensions_changed")
+    orientation = {o["orientation"] for o in before+after}
+    if "negative_volume" in orientation:
+        warnings.append("inverted_faces_suspected")
+    if "inconsistent" in orientation:
+        warnings.append("inconsistent_winding")
+    if orientation-{"positive_volume","negative_volume","inconsistent"}:
+        warnings.append("orientation_unverified")
+    return dict(reopened=True, source=counts(before,mesh["dimensions_cm"]),
+                fbx=counts(after,output["dimensions_cm"]), origin_shift_m=shift, warnings=warnings)
+
+
 def audit_asset(folder):
     report = read(local(folder,"report.json"))
     check(report["mesh"]["triangles"]>0 and report["uv"]["collapsed_triangles"]==0 and report["uv"]["overlap_faces"]==0 and
@@ -62,7 +103,12 @@ def audit_asset(folder):
     check(difference["rgb_mad"]>0,"Lighting did not change")
     maps = material(folder,{"size":report["inputs"]["size"],
                            "maps":{n:n+".png" for n in ("basecolor","normal","orm")}})
-    return dict(mesh=report["mesh"],uv=report["uv"],surface=maps,comparison=difference)
+    capture = {k: report[k] for k in ("camera","lights_A","key_ratio","key_energy_B_w","world_color",
+                                      "resolution","view_transform","look","exposure","gamma")}
+    return dict(mesh=report["mesh"],uv=report["uv"],surface=maps,comparison=difference,
+                static=static_summary(report),capture=capture,source_names=[o["name"] for o in report["source_objects"]],
+                settings={k:v for k,v in report["inputs"].items() if k!="source"},
+                source_sha256=report["source_sha256"], reopened_sha256=report["reopened_sha256"])
 
 
 def verify(folder, spec):
@@ -92,6 +138,10 @@ def bake(run,source,rights,*,settings):
     check(spec["adapter_sha256"]==sha(script) and spec["source_sha256"]==sha(model),
           "Source changed while baking")
     results = audit_asset(folder)
-    save(folder/"receipt.json",dict(inputs=spec,seconds=seconds,outputs={k:sha(folder/k) for k in FILES}))
+    outputs = {k:sha(local(folder,k)) for k in FILES}
+    check(results["source_sha256"]==spec["source_sha256"], "Blender loaded a different source")
+    check(results["reopened_sha256"]==outputs["asset.fbx"], "Static FBX changed since reimport")
+    check(all(results["settings"].get(k)==v for k,v in settings.items()), "Baking inputs changed")
+    save(folder/"receipt.json",dict(inputs=spec,seconds=seconds,outputs=outputs))
     verify(folder,spec)
     return results

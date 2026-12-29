@@ -4,12 +4,12 @@ from html import escape
 from urllib.parse import quote
 from uuid import uuid4
 
-from .jobs import job_path, load_order
+from .jobs import job_path, load_order, with_captures
 from .project import LIBRARY, identifier, local, read
 
-FRAMES = {"design/preview.png":"원본 시안","asset/A.png":"기준광","asset/B.png":"약한 주광",
+FRAMES = {"design/preview.png":"대표 화면","asset/A.png":"기준광","asset/B.png":"약한 주광",
           "asset/basecolor.png":"기본색","asset/normal.png":"노멀","asset/orm.png":"ORM"}
-LABELS = {"candidate":"검토 대기","revise":"수정 요청","approved":"기준작","planned":"명세 확정",
+LABELS = {"candidate":"검토 대기","revise":"수정 요청","approved":"작업 승인 기록","planned":"명세 확정",
           "invalid":"무결성 오류","incomplete":"진행 중 또는 중단"}
 
 
@@ -28,10 +28,10 @@ def render(root,items,portable=False):
         preview=False
         info=escape(order["subject"])
         if "maker" in item:
-            files=read(directory/"result.json")["files"]
+            files=with_captures(read(local(directory,"result.json")),item.get("captures",[]))["files"]
             for name,label in FRAMES.items():
                 if name=="design/preview.png":
-                    name=item["checks"].get("preview",name)
+                    name=item["checks"].get("preview") or (name if name in files else "asset/A.png")
                 if name not in files:
                     continue
                 path=local(directory,name)
@@ -50,6 +50,8 @@ def render(root,items,portable=False):
                 info=f'{d["parts"]}개 부품 · 노브 {d["knobs"]}개 · '+info
                 links["design/source.blend"]="Blender 원본"
             links["result.json"]="기록"
+            if not portable:
+                links.update({name:escape(name) for name in files if name not in links})
         actions="" if portable else " ".join(
             f'<a href="jobs/{key}/{quote(name)}">{title}</a>' for name,title in links.items())
         shape={"home":"탁상형 라디오","field":"휴대형 무전기","graphic":"공명 통신기"}
@@ -57,6 +59,14 @@ def render(root,items,portable=False):
         must="".join("<li>"+escape(line)+"</li>" for line in order["must"])
         reject="".join("<li>"+escape(line)+"</li>" for line in order["reject"])
         extra=escape(item.get("review",{}).get("note",""))
+        summary=item.get("verification",{})
+        info+=f' · {escape(order.get("view") or "기본")} · v{escape(order["studio_version"])}'
+        if summary:
+            info+="<br>"+escape(summary["summary"])
+            extra+="".join("<p>"+escape(s)+"</p>" for s in summary["warnings"])
+            states={"unmet":"미충족","unverified":"미검증","met":"충족"}
+            extra+="".join("<p>"+escape(" · ".join((states[i["status"]],i["name"],i["reason"])))+"</p>"
+                           for i in summary["items"])
         cards.append(f'''<article>
 <div class="project">{escape(order["module"])}<small>{state}</small></div>
 <div class="plate">{"".join(frames)}<span {"hidden" if preview else ""}>이 보기의 화면 없음</span></div>

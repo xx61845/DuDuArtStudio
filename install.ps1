@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $manifest = Get-Content -LiteralPath "$PSScriptRoot\plugins\dudu-artstudio\plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $version = $manifest.version
-if ($version -cnotmatch '\A1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw 'Invalid release version' }
+if ($version -cnotmatch '\A2\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw 'Invalid release version' }
 $venv = Join-Path $env:LOCALAPPDATA "DuDuArtStudio\$version"
 $exe = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path -LiteralPath "$venv\pyvenv.cfg")) {

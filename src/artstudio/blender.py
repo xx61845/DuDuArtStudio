@@ -1,6 +1,7 @@
 """Headless, single-job static asset preparation. Run inside a clean Blender process."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -46,6 +47,44 @@ def surface(name, color, roughness):
     return mat
 
 
+def observe(obj, mesh):
+    """Measure one evaluated object before any destructive edits."""
+    world = obj.matrix_world
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    try:
+        boundary = sum(e.is_boundary for e in bm.edges)
+        closed = all(e.is_manifold for e in bm.edges) and all(v.is_manifold for v in bm.verts)
+        consistent = all(e.is_contiguous for e in bm.edges if e.is_manifold)
+        det = world.to_3x3().determinant()
+        volume = None
+        if not consistent:
+            orientation = "inconsistent"
+        elif not closed:
+            orientation = "open" if boundary else "non_manifold"
+        elif det <= 0 or min(obj.scale) < 0:
+            orientation = "mirrored" if det else "indeterminate"
+        else:
+            # Summing volumes across disconnected shells can hide an inverted part.
+            stack = [next(iter(bm.faces))]
+            while stack:
+                face = stack.pop()
+                if not face.tag:
+                    face.tag = True
+                    stack.extend(f for edge in face.edges for f in edge.link_faces if not f.tag)
+            if all(f.tag for f in bm.faces):
+                volume = bm.calc_volume(signed=True) * det * 1e6
+                orientation = "positive_volume" if volume > 0 else "negative_volume" if volume < 0 else "indeterminate"
+            else:
+                orientation = "multiple_shells"
+        return dict(name=obj.name, pivot_m=list(world.translation), matrix_world=[list(row) for row in world],
+                    material_slots=[s.name for s in obj.material_slots], uv_layers=list(mesh.uv_layers.keys()),
+                    triangles=len(mesh.loop_triangles), boundary_edges=boundary, closed=closed,
+                    consistent_winding=consistent, orientation=orientation, signed_volume_cm3=volume)
+    finally:
+        bm.free()
+
+
 def from_file(path):
     if path.suffix.lower() == ".blend":
         with bpy.data.libraries.load(str(path), link=False) as (src, dst):
@@ -62,7 +101,10 @@ def from_file(path):
     bpy.context.view_layer.update()
     graph = bpy.context.evaluated_depsgraph_get()
     objects = list(bpy.context.scene.objects)
+    non_static = any(o.type in {"ARMATURE", "EMPTY"} or o.animation_data or o.constraints
+                     or (o.type == "MESH" and (o.parent or o.data.shape_keys)) for o in bpy.data.objects)
     parts = []
+    source_objects = []
     for obj in objects:
         if obj.type != "MESH" or obj.hide_render:
             continue
@@ -71,6 +113,7 @@ def from_file(path):
                                                 depsgraph=graph)
         if not data.polygons:
             continue
+        source_objects.append(observe(evaluated, data))
         data.transform(evaluated.matrix_world)
         if evaluated.matrix_world.to_3x3().determinant() < 0:
             data.flip_normals()
@@ -88,7 +131,16 @@ def from_file(path):
         bpy.data.objects.remove(obj, do_unlink=True)
     if not parts:
         raise ValueError("No renderable static mesh faces")
-    return parts
+    return parts, source_objects, non_static
+
+
+def bounds(mesh):
+    coords = np.empty(len(mesh.vertices)*3, dtype='f')
+    mesh.vertices.foreach_get("co", coords)
+    coords = coords.reshape(-1, 3)
+    if not np.isfinite(coords).all():
+        raise ValueError("Invalid vertex position")
+    return coords.min(0), coords.max(0)
 
 
 def assemble(parts):
@@ -117,17 +169,14 @@ def assemble(parts):
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
-    coords = np.empty(len(mesh.vertices)*3, dtype='f')
-    mesh.vertices.foreach_get("co", coords)
-    coords = coords.reshape(-1, 3)
-    lo, hi = coords.min(0), coords.max(0)
+    lo, hi = bounds(mesh)
     centre = (lo + hi)/2
     centre[2] = lo[2]
     mesh.transform(Matrix.Translation(-Vector(centre)))
     bpy.context.view_layer.update()
     minimum = min(p.area for p in mesh.polygons)*1e6
-    if minimum <= 0 or not np.isfinite(coords).all():
-        raise ValueError("Source contains a degenerate triangle or invalid position")
+    if minimum <= 0:
+        raise ValueError("Source contains a degenerate triangle")
     stats = dict(dimensions_cm=((hi-lo)*100).tolist(), triangles=len(mesh.polygons),
                  min_triangle_area_mm2=minimum,
                  vertices=len(mesh.vertices), components_input=len(parts),
@@ -296,6 +345,28 @@ def export(obj, path):
         raise RuntimeError("FBX export failed")
 
 
+def fingerprint(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def reopen(path):
+    stamp = fingerprint(path)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if "FINISHED" not in bpy.ops.wm.fbx_import(filepath=str(path), use_anim=False):
+        raise ValueError("Failed to reimport the static FBX")
+    bpy.context.view_layer.update()
+    objects = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    if len(objects) != 1 or not objects[0].data.polygons:
+        raise ValueError("Expected one nonempty static mesh in the exported FBX")
+    obj = objects[0]
+    record = observe(obj, obj.data)
+    obj.data.transform(obj.matrix_world)
+    lo, hi = bounds(obj.data)
+    record["dimensions_cm"] = ((hi-lo)*100).tolist()
+    return dict(fbx_objects=[record], reopened_sha256=stamp)
+
+
 def photograph(scene, obj, folder, width, ratio, key_rgb):
     scale = max(obj.dimensions)
     if scale <= 0:
@@ -343,9 +414,12 @@ def photograph(scene, obj, folder, width, ratio, key_rgb):
         key.energy = lights["Key"]["energy_w"]*(1 if state == "A" else ratio)
         scene.render.filepath = str(folder/(state+".png"))
         bpy.ops.render.render(write_still=True)
-    return dict(camera=dict(location_m=list(camera.location), target_m=list(target), lens_mm=camera.data.lens),
-                lights_A=lights, key_ratio=ratio, key_energy_B_w=key.energy,
-                resolution=[width, round(width*.75)], view_transform="AgX")
+    view = scene.view_settings
+    return dict(camera=dict(location_m=list(camera.location), target_m=list(target), lens_mm=camera.data.lens,
+                            rotation_rad=list(camera.rotation_euler), sensor_width_mm=camera.data.sensor_width),
+                lights_A=lights, key_ratio=ratio, key_energy_B_w=key.energy, world_color=list(scene.world.color),
+                resolution=[scene.render.resolution_x, scene.render.resolution_y],
+                view_transform=view.view_transform, look=view.look, exposure=view.exposure, gamma=view.gamma)
 
 
 def main():
@@ -370,7 +444,8 @@ def main():
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 4
-    parts = from_file(source)
+    source_sha256 = fingerprint(source)
+    parts, source_objects, non_static = from_file(source)
     obj, stats = assemble(parts)
     uv = atlas(obj, size)
     maps = bake(obj, size, uv["padding_px"], folder)
@@ -388,11 +463,13 @@ def main():
     inputs["key_rgb"] = key_rgb
     inputs["source"] = source.name
     report = dict(blender=bpy.app.version_string, inputs=inputs, mesh=stats, uv=uv, **shot,
+                  source_objects=source_objects, non_static_data=non_static, source_sha256=source_sha256,
                   normal_stats=normals,
                   engine="CYCLES_CPU", threads=scene.render.threads, seed=scene.cycles.seed,
                   maps={"basecolor.png":"sRGB", "normal.png":"linear, DirectX tangent -Y",
                         "orm.png":"linear, R occlusion G roughness B metallic"},
                   fbx=dict(forward="-Y", up="Z", units="cm", pivot="bottom center"))
+    report.update(reopen(folder/"asset.fbx"))
     (folder/"report.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
 
 

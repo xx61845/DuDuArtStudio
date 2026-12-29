@@ -1,4 +1,6 @@
-# DuDuArtStudio 1.1
+# DuDuArtStudio 2.0
+
+**[2.0 제작·검수 가이드](docs/Renewal.md)**　수정 의뢰의 확인 규칙이 바뀌었다. 1.x 게임은 기존 버전을 유지하고 새 게임 사본에서 먼저 확인한다. Studio에서 구도·지시 변경표와 실제 비교 쌍, 미충족·미검증 항목을 볼 수 있다.
 
 게임 프로젝트에서 Codex와 함께 미술 방향을 관리하고 의뢰서를 확정한다. 편집 가능한 라디오 시안 생성, 기존 정적 소품 가공, 외부 원본과 검수 자료 등록, 작업 비교를 지원한다. 사람은 프로필 설명서를 열어 어떤 제작 기준이 적용되는지 확인할 수 있다.
 
@@ -47,24 +49,27 @@
 
 ## CLI로 직접 확인하기
 
-설치 후 게임 루트에서 실행한다. `init`은 최초 한 번만 필요하다. 하위 폴더에서 기존 설정을 찾을 수 있다. 명시할 때는 명령 앞에 `--workspace <게임루트>`를 넣는다. 아래는 배포판 1.1.0을 직접 호출하는 예시다. 플러그인은 프로젝트가 채택한 버전을 확인해 선택한다.
+설치 후 게임 루트에서 실행한다. `init`은 최초 한 번만 필요하다. 하위 폴더에서 기존 설정을 찾을 수 있다. 명시할 때는 명령 앞에 `--workspace <게임루트>`를 넣는다. 아래는 2.0.0을 직접 호출하는 예시다. 플러그인은 프로젝트가 채택한 버전을 확인해 선택한다.
 
 ~~~powershell
-$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\1.1.0\Scripts\dudu.exe"
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.0.0\Scripts\dudu.exe"
 & $dudu init Sample --profile Main
 & $dudu doctor
 & $dudu brief Compass --kind ui --preview
 # 프로필 내용을 채우고 검토한 후 draft를 false로 저장한다.
 & $dudu report
-& $dudu brief Compass --kind ui --profile Main
-& $dudu plan Compass --kind ui --profile Main --request "최소 크기에서 확인"
+$spec = @("Compass","--kind","ui","--profile","Main","--request","최소 크기에서 확인")
+$b = & $dudu brief @spec | ConvertFrom-Json
+if ($LASTEXITCODE) { throw $b.reason }
+$b.warnings
+& $dudu plan @spec --expect $b.brief_sha256
 & $dudu jobs
 & $dudu audit
 ~~~
 
 - `brief 에셋 --preview`는 미확정 조건과 충돌을 보여 준다. `plan`용 지문은 발급하지 않는다. `research 검색어`는 현재 프로필과 공통 자료를 함께 검색한다. `--kind ui --scene default`로 범위를 좁히거나 `--shared-only`로 공통 자료만 찾는다.
 - `add-profile NAME`으로 새 초안을 만든다. `use NAME`은 프로젝트에 저장되는 기본값을 변경한다. 한 번만 적용할 때는 `--profile NAME`을 쓴다.
-- `brief`의 `brief_sha256`을 같은 의뢰의 `plan --expect`에 전달하면 미리 본 내용이 바뀌었을 때 중단한다. 수정안은 `--parent ID`로 연결한다. 확정된 작업은 `Saved/DuDu/jobs`에서 찾는다.
+- 수정은 `brief`와 `plan` 또는 `make` 양쪽에 같은 `--parent ID`를 지정하고 정식 확인값을 `--expect`로 전달한다. 생략한 제작 조건은 직전 명세를 따른다. 별도 의뢰는 `--based-on ID`로 출처만 기록한다. 확정 작업은 `Saved/DuDu/jobs`에 있다.
 - `make radio --knobs 1`은 지원되는 프로필에서 Blender를 실행한다. 가공할 원본은 `plan` 후 `build ID --source model.blend --maker NAME --rights TEXT`로 지정한다. Blender 5.3.1 이상 5.4 미만과 독립적으로 열 수 있는 신뢰된 입력이 필요하다. 실행 위치는 PC의 `BLENDER_EXE` 환경변수로 지정할 수 있다.
 - 다른 원본은 `submit ID --source icon.svg --evidence icon.png --maker NAME --rights TEXT`로 접수한다. 제출 자료의 무결성만 검사한다. 자연어 요청은 명세에 남고 제작기는 구현된 설정만 자동 적용한다.
 - `inspect ID`, `compare ID ID`, `studio`에서 결과를 확인한다. `review`는 사용자의 직접 검토용이다. 기술 통과, 기준작 승인과 엔진 반영은 구별한다. 엔진 임포트를 제공하지 않는다.

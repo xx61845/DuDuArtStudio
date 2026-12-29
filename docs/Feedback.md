@@ -25,10 +25,10 @@
 
 ## 2. 개발 PC에서 상태 읽기
 
-명령은 게임 폴더 밖에서도 동작한다. `audit`만 1.1.0 게임에서 실행한다.
+명령은 게임 폴더 밖에서도 동작한다. `audit`만 1.1.0 또는 2.0.0 프로젝트에서 해당 지정판으로 실행한다.
 
 ~~~powershell
-$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\1.1.0\Scripts\dudu.exe"
+$dudu = "$env:LOCALAPPDATA\DuDuArtStudio\2.0.0\Scripts\dudu.exe"
 & $dudu feedback
 & $dudu improve
 & $dudu --workspace $gameRoot audit

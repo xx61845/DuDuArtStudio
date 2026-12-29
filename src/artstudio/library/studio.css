@@ -161,6 +161,20 @@ label select,label input,label textarea{display:block;margin-top:6px}
 label small{margin-left:4px}
 textarea{min-height:92px;resize:vertical}
 #handoff{min-height:165px}
+.notice{margin:8px 0;background:#fff5e4;border-radius:10px;padding:6px 14px;text-align:left}
+.notice li,.notice{color:#82440c}
+.notice ul{margin:0}
+.verification>b{display:block;margin-bottom:9px}
+.verification details,#delta details{padding:8px 0;text-align:left}
+#delta>p{margin-bottom:9px}
+#metrics{font-variant-numeric:tabular-nums;color:var(--ink);background:var(--tint);padding:9px;border-radius:10px}
+#requirements>button{margin-top:10px}
+#preserve input[type=checkbox]{display:inline-block;vertical-align:middle;accent-color:var(--blue);margin:0 6px 0 0;width:17px;min-height:17px}
+.entry{padding:13px;background:#f3f4fa;border-radius:12px;margin-top:11px;min-width:0}
+.entry .pair{margin-top:8px}
+.entry .text{padding-bottom:0;min-height:32px}
+form,.stack{grid-template-columns:minmax(0,1fr)}
+.row strong,.entry input,.entry select,form label{min-width:0}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 input:read-only:not([type=file]),select:disabled{color:var(--sub);background:#f4f5f8}
 .formactions{justify-content:flex-end}

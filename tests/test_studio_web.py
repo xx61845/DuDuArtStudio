@@ -101,6 +101,35 @@ class StudioWebTests(unittest.TestCase):
         self.rejected(self.client.get(url))
         self.assertEqual(self.client.get("/api/jobs").json()[0]["status"], "invalid")
 
+    def test_web_to_cli_to_web_revision(self):
+        from artstudio import dudu
+        from artstudio.project import read,save
+        p=self.root/workspace.HOME/"Main/profile.json"
+        profile=read(p)
+        profile["scenes"]["default"]["views"]={"front":"앞","back":"뒤"}
+        save(p,profile)
+        self.order.update(kind="radio",knobs=1,view="front")
+        def issue():
+            result=self.client.post("/api/plan",json=dict(self.order,digest=self.preview()["digest"]))
+            result.raise_for_status()
+            return result.json()["id"]
+        def cli(*args):
+            return dudu.execute(dudu.parser().parse_args(["--workspace",str(self.root),*args]))
+        first=issue()
+        opts=[self.order["asset"],"--parent",first,"--view","back","--request","changed"]
+        stamp=cli("brief",*opts)["brief_sha256"]
+        second=cli("plan",*opts,"--expect",stamp)["id"]
+        self.order=dict(asset=self.order["asset"],parent=second)
+        inherited=self.preview()["brief"]
+        self.assertEqual((inherited["view"],inherited["request"],inherited["radio"]["knobs"]),("back","changed",1))
+        self.order.update(view="",request="",knobs=None)
+        third=issue()
+        resolved=jobs.load_order(jobs.job_path(self.root,third))
+        self.assertEqual((resolved["view"],resolved["request"],resolved["radio"]["knobs"]),(None,"",2))
+        self.assertEqual(resolved["parent"],second)
+        self.rejected(self.client.post("/api/brief",content='{"asset":"x","view":"front","view":"back"}',
+                                      headers={"content-type":"application/json"}))
+
     def test_failed_job_keeps_diagnostic_and_accepts_child(self):
         from artstudio.project import save
         data = dict(self.order, digest=self.preview()["digest"])

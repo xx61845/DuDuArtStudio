@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 from .project import LIBRARY, check, identifier, local, read, sha
+from .evidence import IDENTITY, identity
 from . import __version__, knowledge
 from .workspace import HOME, settings, require_version, readable
 
@@ -223,25 +224,129 @@ def pending(project):
         key for key in ("direction","rights","must","reject") if not (words(project[key]) or lines(project[key]))]
 
 
-def brief(root, asset, *, module=None, kind="prop", scene="default", view=None,
-          request="", knobs=None, preview=False):
-    check(words(asset) and kind in ROUTES, "Provide an asset and a supported kind")
+PRESERVE = {"parts","pivot","materials","uv","animation","sockets","collision","lod","scale"}
+_UNSET = object()
+
+
+def validate_requirements(data, stage, kind):
+    check(isinstance(data, dict) and data.keys() <= {"preserve","captures","checks"}, "requirements 필드를 확인하세요.")
+    for key in ("preserve","checks"):
+        values = data.get(key,[])
+        check(values == [] or lines(values) and len(values)==len(set(values)), key+" 항목을 확인하세요.")
+    if data.get("preserve"):
+        check(kind in ("prop","radio") and set(data["preserve"]) <= PRESERVE,
+              "정적 FBX 보존 요구를 확인하세요. "+", ".join(sorted(PRESERVE)))
+    seen = set()
+    shots = data.get("captures",[])
+    check(isinstance(shots,list), "captures 목록이 필요합니다.")
+    for shot in shots:
+        check(isinstance(shot,dict) and shot.keys()-{"lens_mm"} == set(IDENTITY),
+              "촬영마다 role, view, environment, state를 지정하세요.")
+        key = identity({k:shot[k] for k in IDENTITY})
+        check(shot["view"] in stage.get("views",{}), "장면에 없는 구도입니다. "+shot["view"])
+        if "lens_mm" in shot:
+            mm = shot["lens_mm"]
+            check(type(mm) in (int,float) and 0 < mm < float("inf"), "렌즈 초점거리를 확인하세요.")
+        check(key not in seen, "중복 촬영 조건입니다.")
+        seen.add(key)
+
+
+def warnings(order):
+    result = []
+    req = order.get("requirements",{})
+    if order["kind"] in ("prop","radio"):
+        result.append("내장 정적 FBX는 변환 적용·메시 병합·하단 중앙 원점·단일 재질·UV 재생성을 거칩니다. "
+                      "독립 회전과 애니메이션은 제외하며 소켓·리깅·충돌·LOD 보존은 확인하지 않습니다.")
+        if req.get("preserve"):
+            result.append("필수 보존 항목이 있어 내장 가공을 중단합니다. 외부 원본과 증거를 submit으로 접수하세요.")
+        if order.get("view") or req.get("captures"):
+            result.append("구도 자료는 참고용입니다. 내장은 고정 52mm 통제광으로만 촬영합니다. 지정 촬영 증거는 별도로 제출하세요.")
+    if order["request"]:
+        result.append("요청 문구는 작업자에게 전달합니다. 자동 적용 여부는 직접 확인하세요.")
+    return result
+
+
+def changes(old, new):
+    a,b = old["inputs"],new["inputs"]
+    fields = ("profile_sha256","direction","must","reject","rights","setup","view","request","radio","requirements")
+    return dict(values={k:[old.get(k),new.get(k)] for k in fields if old.get(k)!=new.get(k)},
+                added=sorted(b.keys()-a.keys()),removed=sorted(a.keys()-b.keys()),
+                changed=sorted(k for k in a.keys() & b.keys() if a[k]!=b[k]))
+
+
+def brief(root, asset, *, module=None, kind=None, scene=None, view=_UNSET, request=_UNSET,
+          knobs=_UNSET, preview=False, parent=None, based_on=None, requirements=_UNSET):
+    from . import jobs
     cfg = readable(root) if preview else require_version(root)
+    check(words(asset) and len(asset.strip())<=160, "Provide an asset and a supported kind")
+    asset = asset.strip()
+    check(parent is None or based_on is None, "수정과 새 기준의 별도 의뢰 중 하나만 선택하세요.")
+    origin = parent if parent is not None else based_on
+    prior = {}
+    if origin is not None:
+        check(words(origin), "Invalid parent ID")
+        state, old, receipt = jobs.snapshot(root, origin)
+        if module is None:
+            module = old["module"]
+        if kind is None:
+            kind = old["kind"]
+        if scene is None:
+            scene = old["scene"]
+        if parent:
+            prior = old
+    if kind is None:
+        kind = "radio" if asset.lower()=="radio" else "prop"
+    if scene is None:
+        scene = "default"
+    check(kind in ROUTES and words(scene), "Provide a supported kind and scene")
     project = selection(root, module)
+    if origin is not None:
+        check((project["id"],asset,kind,scene)==tuple(old[k] for k in ("module","asset","kind","scene")),
+              "이전 작업의 프로필·대상·종류·장면과 일치해야 합니다.")
+        check(not parent or old["profile_sha256"]==digest(project),
+              "프로필 기준이 다릅니다. --based-on으로 별도 의뢰를 확인하세요.")
+    if view is _UNSET:
+        view = prior.get("view")
+    if view=="":
+        view = None
+    check(view is None or words(view), "구도를 확인하세요.")
+    if request is _UNSET:
+        request = prior.get("request","")
+    check(isinstance(request,str) and len(request)<=4000, "요청은 4,000자 이내로 작성하세요.")
+    if knobs is _UNSET:
+        knobs = (prior.get("radio") or {}).get("knobs")
+    if requirements is _UNSET:
+        requirements = prior.get("requirements",{})
     check(preview or not project["draft"], "초안입니다. 프로필의 방향·권리·조건을 검토한 뒤 draft를 false로 설정하세요.")
     check(scene in project["scenes"], "프로필에 없는 장면입니다. "+scene)
     result, conflicts = resolve(project,asset,kind,scene,view,request,knobs)
-    stamps, errors = scene_inputs(root,project,scene,view,{})
+    validate_requirements(requirements,project["scenes"][scene],kind)
+    result["requirements"] = requirements
+    cache = {}
+    stamps, errors = scene_inputs(root,project,scene,view,cache)
+    for extra in dict.fromkeys(c["view"] for c in requirements.get("captures",[]) if c["view"]!=view):
+        inputs, issues = scene_inputs(root,project,scene,extra,cache)
+        stamps.update(inputs)
+        errors.extend(e for e in issues if e not in errors)
     result.update(project_id=cfg["project_id"],studio_version=__version__,inputs=stamps,
                   references=[r for r in project["references"] if applies(r,kind,scene)])
+    if not preview:
+        result["profile_sha256"] = digest(project)
+    if origin is not None:
+        result["parent" if parent else "based_on"] = origin
+        if not preview:
+            result["basis"] = dict(brief=digest(old),result=digest(receipt) if receipt else None,
+                                   review=digest(state["review"]) if "review" in state else None,
+                                   captures=digest(state.get("captures",[])))
+            result["changes"] = changes(old,result)
+    result["warnings"] = warnings(result)
     errors.extend(conflicts)
     if preview:
         return dict(result,preview=True,draft=project["draft"],pending=pending(project),errors=errors,
                     project_version=cfg["studio_version"])
     if errors:
         raise ValueError(errors[0]["error"])
-    from .jobs import pipeline_hash
-    return dict(result,schema=1,profile_sha256=digest(project),pipeline_sha256=pipeline_hash())
+    return dict(result,schema=1,pipeline_sha256=jobs.pipeline_hash())
 
 
 def markdown(order):
@@ -255,6 +360,11 @@ def markdown(order):
         rows += ["", f"## {rule['id']} v{rule['version']} · {rule['condition']}", rule["method"], "제외 조건 · "+rule["exception"]]
     if b.get("parent"):
         rows += ["", "이전 작업 ID " + b["parent"]]
+    if b.get("based_on"):
+        rows += ["","새 기준 의뢰의 출처 " + b["based_on"]]
+    if b.get("requirements"):
+        rows += ["","## 별도 요구",json.dumps(b["requirements"],ensure_ascii=False,indent=2)]
+    rows.extend("- "+w for w in b.get("warnings",[]))
     if b["radio"]:
         r = b["radio"]
         rows += ["", f"원본 형상 {r['form']} · 독립 노브 {r['knobs']}개 · 본체 {r['body']} · 강조 {r['accent']}",

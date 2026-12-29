@@ -33,6 +33,8 @@ def _recent(root, project_id, inventory):
                            must=order["must"], reject=order["reject"], setup=order["setup"],
                            rules=[f"{r['id']} · v{r['version']}" for r in order["rules"]],
                            checks=job.get("checks", {}).get("scope"), engine=job["engine_approved"],
+                           verification=job.get("verification"), warnings=job.get("warnings",[]),
+                           captures=order.get("requirements",{}).get("captures",[]),
                            review=job.get("review", {}).get("note"))
     return newest, invalid
 

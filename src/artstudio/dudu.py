@@ -62,6 +62,13 @@ def research(root,term,module,*,shared_only=False,kind=None,scene=None):
     return [r for r in rows if term.strip().casefold() in " ".join(v for v in r.values() if isinstance(v,str)).casefold()]
 
 
+class Once(argparse.Action):
+    def __call__(self,parser,namespace,values,option_string=None):
+        if hasattr(namespace,self.dest):
+            parser.error(f"{option_string} 중복 입력입니다. 복수 촬영은 --requirements에 지정하세요.")
+        setattr(namespace,self.dest,values)
+
+
 def parser():
     p=argparse.ArgumentParser(prog="dudu",description="DuDuArtStudio · 게임 프로젝트 아트 제작 및 검토")
     p.add_argument("--workspace",type=Path,help="게임 루트 (생략하면 현재 위치에서 탐색)")
@@ -97,15 +104,33 @@ def parser():
         sp.add_argument("asset",help="에셋 이름. radio는 내장 원본 제작 지원")
         sp.add_argument("--kind",choices=orders.ROUTES)
         sp.add_argument("--profile",help="이번 의뢰에만 사용할 프로필")
-        sp.add_argument("--scene",default="default")
-        sp.add_argument("--view")
-        sp.add_argument("--request",default="",help="작가에게 전달할 요청. 자동 생성기는 구조화한 설정만 적용")
-        sp.add_argument("--knobs",type=int,choices=range(1,4))
+        sp.add_argument("--scene")
+        for key,reset,default,helptext in (
+                ("view","clear-view","","참고 구도 한 개"), ("request","clear-request","","작가에게 전달할 요청"),
+                ("knobs","reset-knobs",None,"라디오 다이얼 수")):
+            group=sp.add_mutually_exclusive_group()
+            group.add_argument("--"+key,action=Once,default=argparse.SUPPRESS,help=helptext,
+                               **(dict(type=int,choices=range(1,4)) if key=="knobs" else {}))
+            group.add_argument("--"+reset,dest=key,action="store_const",const=default,default=argparse.SUPPRESS)
+        link=sp.add_mutually_exclusive_group()
+        link.add_argument("--parent",help="직전 작업의 조건을 상속해 수정")
+        link.add_argument("--based-on",help="출처만 기록하고 현재 기준으로 새 의뢰")
+        sp.add_argument("--requirements",action=Once,default=argparse.SUPPRESS,help="보존·촬영·검토 조건 JSON 상대 경로. {}로 해제")
         if cmd=="brief":
             sp.add_argument("--preview",action="store_true",help="초안과 미확정 조건 조회. 제작 지문 없음")
         else:
-            sp.add_argument("--expect",help="brief의 brief_sha256과 일치할 때만 작업 시작")
-            sp.add_argument("--parent",help="이전 작업 ID를 지정해 수정안으로 연결")
+            sp.add_argument("--expect",help="정식 brief의 brief_sha256 (수정·출처 연결 시 필수)")
+    sp=sub.add_parser("pack",help="완료한 작업 1건을 프로젝트 안에 별도 보관")
+    sp.add_argument("id")
+    sp.add_argument("--include",action="append",default=[],help="재배포할 수 있는 참고 자료 상대경로만 포함")
+    sub.add_parser("restore",help="게임 안의 보관본을 새 위치에 복원하고 검사").add_argument("package")
+    sp=sub.add_parser("capture",help="고정된 원본에 새 촬영 기록 추가")
+    sp.add_argument("id")
+    sp.add_argument("--source-sha256",required=True,help="inspect에서 확인한 편집 원본 지문")
+    sp.add_argument("--maker",required=True)
+    sp.add_argument("--rights",required=True)
+    sp.add_argument("--evidence",action="append",required=True,help="PNG 상대경로, 반복 가능")
+    sp.add_argument("--labels",required=True,help="파일명별 촬영 조건 JSON 상대 경로")
     for cmd in ("build","submit"):
         manual=cmd=="submit"
         sp=sub.add_parser(cmd,help="외부 제작물과 근거 접수" if manual else "고정한 명세로 제작 또는 소품 베이크")
@@ -115,6 +140,8 @@ def parser():
         sp.add_argument("--rights",required=manual)
         if manual:
             sp.add_argument("--evidence",action="append",required=True,help="상대경로, 여러 번 지정 가능")
+            sp.add_argument("--preview",dest="representative",help="대표 PNG 파일명")
+            sp.add_argument("--labels",help="파일명별 촬영 조건 JSON 상대 경로")
     sub.add_parser("inspect",help="작업 상태와 무결성 확인").add_argument("id")
     sp=sub.add_parser("review",help="검토자가 후보의 채택 또는 수정 사유 기록")
     sp.add_argument("id")
@@ -124,9 +151,13 @@ def parser():
     sp=sub.add_parser("compare",help="명세·제작자·결과와 촬영 차이 확인")
     sp.add_argument("first")
     sp.add_argument("second")
+    sp.add_argument("--pair",nargs=2,metavar=("LEFT","RIGHT"),help="등록된 증거 경로 두 개만 비교")
     for cmd,helptext in [("jobs","전체 작업 상태"),("library","채택된 미술 기준작"),
                          ("gallery","현재 후보와 기준작을 로컬 HTML로 보기")]:
-        sub.add_parser(cmd,help=helptext).add_argument("--profile")
+        sp=sub.add_parser(cmd,help=helptext)
+        sp.add_argument("--profile")
+        if cmd=="jobs":
+            sp.add_argument("--asset",help="같은 대상명으로 조회 · 이력 자동 연결 없음")
     return p
 
 
@@ -166,6 +197,13 @@ def execute(a):
     if cmd=="audit":
         from .audit import audit
         return audit(root)
+    if cmd=="capture":
+        state=jobs.capture(root,a.id,source_sha256=a.source_sha256,evidence=a.evidence,
+                           labels=read(local(root,a.labels)),maker=a.maker,rights=a.rights)
+        return dict(**state,**refresh(root))
+    if cmd in ("pack","restore"):
+        from . import archive
+        return archive.pack(root,a.id,include=a.include) if cmd=="pack" else archive.restore(root,a.package)
     if cmd=="decisions":
         return jobs.decisions(root,orders.selection(root,a.profile)["id"])
     if cmd=="report":
@@ -184,15 +222,18 @@ def execute(a):
     if cmd in ("lesson","lessons","propose"):
         return knowledge.execute(root,a)
     if cmd in ("brief","plan","make"):
-        kind=a.kind or ("radio" if a.asset.lower()=="radio" else "prop")
-        order=orders.brief(root,a.asset,module=a.profile,kind=kind,scene=a.scene,view=a.view,
-                           request=a.request,knobs=a.knobs,preview=cmd=="brief" and a.preview)
+        opts={k:vars(a)[k] for k in ("request","view","knobs") if hasattr(a,k)}
+        if hasattr(a,"requirements"):
+            opts["requirements"]=read(local(root,a.requirements))
+        order=orders.brief(root,a.asset,module=a.profile,kind=a.kind,scene=a.scene,parent=a.parent,
+                           based_on=a.based_on,preview=cmd=="brief" and a.preview,**opts)
         if cmd=="brief":
             return order if a.preview else dict(**order,brief_sha256=orders.digest(order))
-        if a.expect is not None:
-            check(orders.digest(order)==a.expect,"미리보기 후 명세가 변경됐습니다. 다시 확인하세요.")
-        check(cmd!="make" or kind=="radio","Use plan and then build --source or submit for this kind")
-        planned=jobs.plan(root,order,parent=a.parent)
+        if cmd=="make":
+            from .verification import guard_static
+            check(order["kind"]=="radio","Use plan and then build --source or submit for this kind")
+            guard_static(order)
+        planned=jobs.plan(root,order,expect=a.expect)
         if cmd=="plan":
             return dict(**planned,**refresh(root))
         print("Job "+planned["id"],file=sys.stderr,flush=True)
@@ -200,6 +241,8 @@ def execute(a):
     if cmd in ("make","build","submit"):
         args={} if cmd=="make" else dict(source=a.source,maker=a.maker,rights=a.rights,
                                          evidence=getattr(a,"evidence",()),manual=cmd=="submit")
+        if cmd=="submit":
+            args.update(preview=a.representative,labels=read(local(root,a.labels)) if a.labels else None)
         try:
             result=jobs.produce(root,a.id,**args)
         finally:
@@ -211,13 +254,15 @@ def execute(a):
         result=jobs.review(root,a.id,a.decision,a.reviewer,a.note)
         return dict(**result,**refresh(root))
     if cmd=="compare":
-        return jobs.compare(root,a.first,a.second)
+        return jobs.compare(root,a.first,a.second,pair=a.pair)
     module=orders.selection(root,a.profile)["id"] if cmd=="library" or a.profile else None
+    if cmd=="library":
+        return jobs.library(root,module)
     items=[x for x in jobs.inventory(root) if not module or x.get("module")==module]
     if cmd=="gallery":
         from .gallery import publish
         return publish(root,items,module)
-    return [x for x in items if cmd!="library" or x["status"]=="approved"]
+    return [x for x in items if not a.asset or x.get("asset")==a.asset]
 
 
 def arguments():
@@ -280,10 +325,17 @@ def serve():
 
     @server.tool()
     @scoped
-    def brief(asset:str,kind:str,scene:str="default",view:str|None=None,request:str="",preview:bool=False) -> dict[str,Any]:
+    def brief(asset:str,kind:str,scene:str|None=None,view:str|None=None,request:str|None=None,
+              preview:bool=False,parent:str|None=None,knobs:int|None=None,
+              requirements:dict[str,Any]|None=None) -> dict[str,Any]:
         """Read a project art brief, department procedures, required evidence and references."""
         try:
-            return orders.brief(root,asset,module=module,kind=kind,scene=scene,view=view,request=request,preview=preview)
+            if parent is not None and not parent.startswith(module.lower()+"-"):
+                raise ToolError("Other profile")
+            fields=dict(view=view,request=request,knobs=knobs,requirements=requirements)
+            b=orders.brief(root,asset,module=module,kind=kind,scene=scene,parent=parent,preview=preview,
+                           **{k:v for k,v in fields.items() if v is not None})
+            return b if preview else dict(b,brief_sha256=orders.digest(b))
         except ValueError as e:
             raise ToolError(str(e)) from e
 
@@ -291,12 +343,11 @@ def serve():
     @scoped
     def job(key:str) -> dict[str,Any]:
         """Read the immutable brief and state of an existing job within this profile."""
-        folder=jobs.job_path(root,key)
         if not key.startswith(module.lower()+"-"):
             raise ToolError("Other profile")
-        order=jobs.load_order(folder)
+        state,order,_=jobs.snapshot(root,key)
         check(order["module"]==module,"Other profile")
-        return dict(brief=order,state=jobs.inspect(root,key))
+        return dict(brief=order,state=state)
 
     @server.tool()
     @scoped
@@ -308,7 +359,7 @@ def serve():
     @scoped
     def library() -> list[dict]:
         """List only human-accepted art references belonging to this profile."""
-        return [x for x in jobs.inventory(root) if x.get("module")==module and x["status"]=="approved"]
+        return jobs.library(root,module)
 
     server.run(transport="stdio")
 

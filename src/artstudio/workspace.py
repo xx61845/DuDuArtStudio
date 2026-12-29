@@ -57,7 +57,7 @@ def require_version(root):
 
 def readable(root):
     data=settings(root)
-    check(data["studio_version"] in ("1.0.0",__version__), "지원되는 버전의 작업을 선택하세요.")
+    check(data["studio_version"] in ("1.0.0","1.1.0",__version__), "지원되는 버전의 작업을 선택하세요.")
     return data
 
 

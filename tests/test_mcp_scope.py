@@ -49,6 +49,12 @@ class ScopeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((brief["subject"], brief["setup"]), ("Main", "light · left"))
                 self.assertEqual(brief["inputs"], {ref.name: sha(ref)})
                 self.assertFalse(brief["allow_import"])
+                amended = await client.call_tool("brief", dict(asset="prop",kind="prop",parent=main,
+                                                  requirements={"checks":["verify fit"]}))
+                self.assertFalse(amended.is_error,amended.content)
+                self.assertEqual(amended.structured_content["parent"],main)
+                self.assertIn("brief_sha256",amended.structured_content)
+                self.assertTrue((await client.call_tool("brief",dict(request,parent=other))).is_error)
                 for field, label in (("scene", "장면"), ("view", "구도")):
                     bad = await client.call_tool("brief", dict(request, **{field: "missing"}))
                     self.assertTrue(bad.is_error)

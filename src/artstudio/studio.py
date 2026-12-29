@@ -22,7 +22,7 @@ import uvicorn
 from . import __version__, feedback, jobs, orders
 from .dudu import refresh
 from .workspace import require_version
-from .project import LIBRARY, check, local, read
+from .project import LIBRARY, check, local, parse
 
 STATIC = {"studio.css", "studio.js", "viewer.js", "viewer.vendor.js", "logo.svg"}
 CSP = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
@@ -38,22 +38,11 @@ def error(request, exc):
 
 
 def new_brief(root, data):
-    check(isinstance(data, dict) and not set(data).difference(
-        {"module", "kind", "asset", "scene", "request", "knobs", "parent", "digest"}),
+    check(isinstance(data, dict) and "asset" in data and not set(data).difference(
+        {"module","kind","asset","scene","view","request","knobs","parent","based_on","requirements","digest"}),
         "의뢰 필드를 확인하세요.")
-    for key in ("module", "kind", "asset", "scene"):
-        check(orders.words(data[key]) and len(data[key]) <= 160, "프로젝트와 의뢰 조건을 확인하세요.")
-    note = data.get("request", "")
-    check(isinstance(note, str) and len(note) <= 4000, "요청은 4,000자 이내로 작성하세요.")
-    brief = orders.brief(root, data["asset"].strip(), module=data["module"], kind=data["kind"],
-                         scene=data["scene"], request=note, knobs=data.get("knobs"))
-    parent = data.get("parent")
-    if parent is not None:
-        check(orders.words(parent), "이전 작업을 확인하세요.")
-        previous = jobs.load_order(jobs.job_path(root, parent))
-        check(previous["profile_sha256"] == brief["profile_sha256"],
-              "프로필 기준이 다릅니다. 기존 명세를 확인하고 별도로 의뢰하세요.")
-    return brief, orders.digest([brief, parent])
+    brief = orders.brief(root,**{k:v for k,v in data.items() if k!="digest"})
+    return brief, orders.digest(brief)
 
 
 def prepare_files(form, folder, root, manual):
@@ -73,7 +62,10 @@ def prepare_files(form, folder, root, manual):
         names.append(target.relative_to(root).as_posix())
     if not manual:
         check(Path(names[0]).suffix.lower() in (".blend", ".obj", ".fbx"), "BLEND, OBJ, FBX를 선택하세요.")
-    return dict(source=names[0], evidence=names[1:], maker=maker, rights=rights, manual=manual)
+    result = dict(source=names[0], evidence=names[1:], maker=maker, rights=rights, manual=manual)
+    if manual:
+        result.update(preview=form.get("preview") or None, labels=parse(form.get("labels") or "{}","labels"))
+    return result
 
 
 def failure_help(folder, reason):
@@ -140,23 +132,23 @@ def create_app(root, origin, stop=None):
 
     def detail(request):
         key = request.path_params["key"]
-        folder = jobs.job_path(root, key)
-        item = state(jobs.inspect(root, key))
-        item.update(brief=jobs.load_order(folder), files=[])
+        item, brief, result = jobs.snapshot(root,key)
+        state(item)
+        item.update(brief=brief, files=[])
         if item.get("failure"):
-            item["failure"]["tip"] = failure_help(folder, item["failure"]["reason"])
+            item["failure"]["tip"] = failure_help(jobs.job_path(root,key), item["failure"]["reason"])
         if "maker" in item:
-            result = read(local(folder, "result.json"))
+            result = jobs.with_captures(result,item["captures"])
             item.update(files=list(result["files"]), rights=result["rights"], finished=result["finished"])
         return JSONResponse(item)
 
     def file(request):
         key, name = request.path_params["key"], request.path_params["name"]
         folder = jobs.job_path(root, key)
-        item = jobs.inspect(root, key)
+        item, _, result = jobs.snapshot(root,key)
         if name not in {"brief.md", "brief.json"}:
-            check("maker" in item and name in read(local(folder, "result.json"))["files"] and
-                  name.startswith(("asset/", "design/", "inputs/")), "이 작업의 검증된 파일이 아닙니다.")
+            check(result and name in jobs.with_captures(result,item["captures"])["files"] and
+                  name.startswith(("asset/", "design/", "inputs/", "captures/")), "이 작업의 검증된 파일이 아닙니다.")
         path = local(folder, name)
         if path.suffix.lower() == ".png":
             return FileResponse(path, media_type="image/png")
@@ -164,17 +156,19 @@ def create_app(root, origin, stop=None):
 
     def compare(request):
         a, b = request.path_params["a"], request.path_params["b"]
-        result = jobs.compare(root, a, b)
+        pair = [request.query_params.get(k) for k in ("left","right")]
+        result = jobs.compare(root, a, b, pair=pair if any(k is not None for k in pair) else None)
         check(result["before"]["module"] == result["after"]["module"], "같은 프로젝트의 작업을 선택하세요.")
         return JSONResponse(result)
 
     async def plan(request):
-        data = await request.json()
-        brief, digest = new_brief(root, data)
+        data = parse(await request.body(),"brief")
+        brief, digest = await run_in_threadpool(new_brief, root, data)
         if request.url.path == "/api/brief":
-            return JSONResponse(dict(brief=brief, digest=digest))
+            return JSONResponse(dict(brief=brief, digest=digest, changes=brief.get("changes",{}),
+                                     warnings=brief["warnings"]))
         check(digest == data.get("digest"), "조건이 바뀌었습니다. 의뢰서를 다시 확인하세요.")
-        planned=await run_in_threadpool(jobs.plan, root, brief, parent=data.get("parent"))
+        planned=await run_in_threadpool(jobs.plan, root, brief, expect=digest)
         request.scope["job_id"]=planned["id"]
         request.scope["outcome"]=feedback.result("plan",await run_in_threadpool(refresh,root))
         return JSONResponse(planned)
@@ -212,11 +206,13 @@ def create_app(root, origin, stop=None):
             raise HTTPException(409, "다른 제작이 진행 중입니다. 완료된 뒤 저장된 의뢰에서 시작하세요.")
         temp = None
         try:
-            job = jobs.inspect(root, key)
+            job, order, _ = jobs.snapshot(root, key)
             check(job["status"] == "planned", "이미 시작한 작업입니다. 새 수정안을 만드세요.")
             args = {}
             async with request.form(max_files=16, max_fields=5) as form:
                 mode = form.get("mode")
+                if mode!="submit":
+                    jobs.verification.guard_static(order)
                 if mode == "radio":
                     check(job["kind"] == "radio" and set(form) == {"mode"}, "라디오 제작 조건을 확인하세요.")
                 else:

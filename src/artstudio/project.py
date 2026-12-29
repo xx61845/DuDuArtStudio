@@ -19,11 +19,15 @@ def sha(path):
 
 
 def read(path):
+    return parse(path.read_text(encoding="utf-8-sig"),path.name)
+
+
+def parse(text,name):
     def unique(items):
         obj = dict(items)
-        check(len(obj) == len(items), f"Duplicate field in {path.name}")
+        check(len(obj) == len(items), f"Duplicate field in {name}")
         return obj
-    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique,
+    return json.loads(text, object_pairs_hook=unique,
                       parse_constant=lambda x: check(False, f"Non-finite value: {x}"))
 
 

@@ -140,7 +140,7 @@ dd{margin:0}
   <section class="panel"><h2>적용되는 공통 노하우</h2><div id="rules"></div></section>
  </div>
  <div class="stack">
-  <section class="panel"><h2>최근 작업</h2><div id="latest"></div></section>
+  <section class="panel"><h2>최근 작업</h2><p class="muted">설명서 생성 당시 장면·종류별 최신 1건입니다.</p><div id="latest"></div></section>
   <section class="panel"><h2>필요한 산출물</h2><div id="output"></div></section>
   <section class="panel"><h2>자료의 사용 범위</h2><div id="source"></div></section>
   <section class="panel"><h2>제작 기준 확인</h2><div id="ident"></div></section>
@@ -232,8 +232,13 @@ function showLatest(profile,sc,job){
     dl.append(el('dt',k),el('dd',v));
   }
   target.append(el('span',states[job.status],'tag'),el('h3',job.asset),el('code',job.id),dl);
+  if(job.verification){
+    const v=job.verification, states={unmet:'미충족',unverified:'미검증',met:'충족'};
+    target.append(p(v.summary),list([...v.warnings,...v.items.map(i=>states[i.status]+' · '+i.name+' · '+i.reason)]));
+  }else if(job.warnings.length)target.append(list(job.warnings));
   if(job.review)target.append(p(job.review,'muted'));
-  const inputs=job.view?sc.views[job.view]?.inputs:sc.inputs;
+  const inputs={...(job.view?sc.views[job.view]?.inputs:sc.inputs)};
+  for(const c of job.captures)Object.assign(inputs,sc.views[c.view]?.inputs);
   if(profile.fingerprint!==job.profile || data.version!==job.version || sc.pipeline!==job.pipeline ||
      JSON.stringify(inputs)!==JSON.stringify(job.inputs)){
     target.append(p('현재 프로필, 입력 또는 제작 도구와 다른 기록입니다.','notice'));

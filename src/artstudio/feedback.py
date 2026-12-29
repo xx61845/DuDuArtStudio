@@ -15,7 +15,7 @@ SURFACES = {"cli", "mcp", "web", "agent", "launcher", "audit"}
 OPERATIONS = set("""
     init add-profile use report decisions studio modules doctor research brief preview plan make build
     submit inspect review compare jobs library gallery lesson lessons propose launch sources job
-    catalog queue produce audit recover
+    catalog queue produce audit recover capture pack restore
 """.split())
 ORIGINS = {"real", "synthetic", "canary", "replay"}
 OUTCOMES = {"success", "denied", "partial", "error", "unknown"}
@@ -160,7 +160,7 @@ def observe(surface, operation, fn):
                job_id=getattr(exc,"dudu_failed_job",None))
         raise
     key = data.get("id") if isinstance(data, dict) and operation in (
-        "plan", "make", "build", "submit", "review", "produce") else None
+        "plan", "make", "build", "submit", "review", "produce", "capture") else None
     record(surface, operation, *result(operation, data),
            duration_ms=int((time.monotonic()-started)*1000), job_id=key)
     return data

@@ -1,5 +1,15 @@
 # 설계 결정과 근거
 
+## 2.0.0 제작·검수 리뉴얼
+
+2026-12-29에 [계획서](Art-Production-Renewal-Plan.md) 순서로 수정 조건과 증거 경로를 먼저 복구했다. [버전 정책](https://semver.org/lang/ko/)을 검토한 결과 기존 `plan --parent` 호출만으로 수정하면 필수 확인이 빠진다. 부모를 포함한 새 `brief` 지문을 요구하는 변경은 기존 자동화를 중지시킬 수 있어 주 버전을 올린다. 게임 설정과 프로필은 schema 1을 유지하고 새 작업에만 당시 프로필과 근거 지문을 보존한다.
+
+- [W3C PROV-O](https://www.w3.org/TR/prov-o/#wasRevisionOf)의 수정 관계와 별도 출처를 구분한다. 부모 없는 확인값 재사용, 웹의 구도 누락, 뒤로 가기 초기화는 실제 교차 실행으로 대조했다. 형제 작업의 공통 조건 비교에서 계보 자체는 제외한다.
+- [PNG 알파](https://www.w3.org/TR/png-3/)와 [Pillow verify](https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.Image.verify)를 참고해 등록 시 스트림 검증 후 다시 열어 모든 프레임을 읽는다. 단일 RGB8·RGBA8만 원시 수치를 제공한다. [OpenImageIO](https://openimageio.readthedocs.io/en/latest/idiff.html)처럼 조건과 크기를 점검한다. 비교 시 해독을 쌍 단위로 처리하고 기존 파일 검사를 유지한다.
+- [Blender Studio 작업 검토](https://studio.blender.org/tools/pipeline/workflow)를 참고해 의뢰와 실제 보고를 대조한다. Blender 5.3.1에서 원본이 가공되기 전과 출력 FBX를 재개방한 후를 측정한다. 면 방향은 자기 교차나 겹친 셸에 일반화하지 않는다. 원본 편집성과 정적 결과의 기능을 구별한다.
+- [BagIt의 완전성 및 검증 구분](https://www.rfc-editor.org/rfc/rfc8493.html#section-3)을 참고했다. 보관본에는 활성 프로젝트 설정을 넣지 않는다. 원본·결정·출처가 같더라도 새 위치에 신뢰를 자동 부여하지 않는다. 추가 촬영은 기존 결과의 지문을 참조하며 원래의 승인 범위를 확장하지 않는다.
+- 중립 게임을 사용한 [실측과 한계](../STATE.md)를 남긴다. 공통 점수·강제 직군 호출·새 관계 ID·전용 서버와 유료 호출은 도입하지 않는다.
+
 ## 게임이 자기 설정을 관리한다
 
 프로필은 최초 생성 시 양식을 복사한다. 공통 양식을 바꿔도 진행 중인 게임의 미술 방향이 바뀌지 않도록 한다. 이는 [AYON의 프로젝트 초기화 방식](https://help.ayon.app/articles/3815114-project-anatomy)을 참고했다.

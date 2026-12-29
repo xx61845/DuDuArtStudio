@@ -58,10 +58,23 @@ def pixels(path):
         return np.asarray(im.convert("RGB"))
 
 
-def stats(a,b,threshold=26):
+def stats(a,b,threshold=26,*,details=False):
     check(a.shape==b.shape and a.size>0,"Unmatched or empty frames")
-    d = np.abs(a.astype(np.int16)-b)
-    return dict(rgb_mad=round(float(d.mean()),3),change_pct=round(float((d.max(2)>=threshold).mean())*100,4))
+    d = np.subtract(a,b,dtype=np.int16)
+    np.abs(d,out=d)
+    rgb = d[:,:,:3]
+    peak = rgb.max(2)
+    result = dict(rgb_mad=round(float(rgb.mean()),9 if details else 3),
+                  change_pct=round(float((peak>=threshold).mean())*100,4))
+    if details:
+        alpha = None
+        if d.shape[2]==4:
+            alpha = round(float(d[:,:,3].mean()),9)
+            np.maximum(peak,d[:,:,3],out=peak)
+        changed = int(np.count_nonzero(peak))
+        result.update(alpha_mad=alpha,changed_pct=round(100*changed/peak.size,9),
+                      changed_pixels=changed,width=a.shape[1],height=a.shape[0])
+    return result
 
 
 def region(frame,box):
@@ -70,6 +83,10 @@ def region(frame,box):
           "ROI outside registered frame")
     codes = np.einsum("ijk,k->ij",frame[t:b,l:r],np.asarray([.2126,.7152,.0722],dtype=np.float32))
     return float(np.median(codes))
+
+
+def changed_controls(a,b):
+    return {key for key in a.keys() | b.keys() if a.get(key)!=b.get(key)}
 
 
 def pair(root,spec):
@@ -108,7 +125,7 @@ def pair(root,spec):
         rgb = pixels(path)
         check(rgb.shape[:2]==(m["height"],m["width"]), "Wrong resolution")
         images[key],meta[key] = rgb,fields(m)
-    diff = {k for k,v in meta["a"].items() if v!=meta["b"][k]}
+    diff = changed_controls(meta["a"],meta["b"])
     check(diff==controlled, "Comparison changed unexpected controls: "+str(sorted(diff^controlled)))
     metrics = stats(images["a"],images["b"])
     flags,values = [],{}
